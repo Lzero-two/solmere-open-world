@@ -1,5 +1,6 @@
-// HUD presentation controller: vitals, compass bar, quest tracker, region banner,
-// NPC dialogue box, World Atlas panel, inventory drawer, and action prompts.
+// HUD presentation controller: translucent vitals, countable scope badges (Beacons,
+// Chart-Shards, Cargoes, Landmarks), compass, NPC dialogue, 1:1 Atlas drawer,
+// milestone celebration banner, and 5-Beacon Victory Ceremony modal.
 
 import { ITEM_CATALOG, LANDMARKS } from './config.js';
 import { wrapAngle } from './noise-math.js';
@@ -8,13 +9,20 @@ export function createHudController(handlers) {
   const el = {
     titleScreen: document.getElementById('title-screen'),
     startBtn: document.getElementById('btn-start-game'),
+    leftHud: document.getElementById('left-hud'),
+    rightHud: document.getElementById('right-hud'),
+    compassHud: document.getElementById('compass-hud'),
     hpFill: document.getElementById('hp-fill'),
     hpText: document.getElementById('hp-text'),
     stamFill: document.getElementById('stamina-fill'),
     stamText: document.getElementById('stamina-text'),
     goldValue: document.getElementById('gold-value'),
     shrineCount: document.getElementById('shrine-count'),
+    shardCount: document.getElementById('shard-count'),
+    cargoCount: document.getElementById('cargo-count'),
+    landmarkCount: document.getElementById('landmark-count'),
     elixirCount: document.getElementById('elixir-count'),
+    activeCargoPill: document.getElementById('active-cargo-pill'),
     modeBadge: document.getElementById('mode-badge'),
     compassStrip: document.getElementById('compass-markers'),
     compassObjText: document.getElementById('compass-objective'),
@@ -27,6 +35,9 @@ export function createHudController(handlers) {
     regionToast: document.getElementById('region-banner'),
     regionToastTitle: document.getElementById('region-banner-title'),
     regionToastSub: document.getElementById('region-banner-sub'),
+    milestoneBanner: document.getElementById('milestone-banner'),
+    milestoneTitle: document.getElementById('milestone-title'),
+    milestoneSub: document.getElementById('milestone-sub'),
     dialogueBox: document.getElementById('dialogue-panel'),
     dialogueName: document.getElementById('dialogue-name'),
     dialogueRole: document.getElementById('dialogue-role'),
@@ -39,6 +50,9 @@ export function createHudController(handlers) {
     invGrid: document.getElementById('inventory-grid'),
     invClose: document.getElementById('inventory-close'),
     brewBtn: document.getElementById('btn-brew-elixir'),
+    victoryModal: document.getElementById('victory-modal'),
+    victoryStats: document.getElementById('victory-stats'),
+    victoryContinue: document.getElementById('btn-victory-continue'),
     btnSkiff: document.getElementById('btn-skiff'),
     btnAtlas: document.getElementById('btn-atlas'),
     btnInv: document.getElementById('btn-inv'),
@@ -46,8 +60,7 @@ export function createHudController(handlers) {
     btnWeather: document.getElementById('btn-weather'),
     btnAudio: document.getElementById('btn-audio'),
     minimapWrap: document.getElementById('minimap-wrap'),
-    rightHud: document.getElementById('right-hud'),
-    compassHud: document.getElementById('compass-hud'),
+    bottomDock: document.getElementById('bottom-dock'),
   };
 
   let atlasOpen = false;
@@ -63,6 +76,10 @@ export function createHudController(handlers) {
   el.atlasClose.addEventListener('click', () => setAtlasOpen(false));
   el.invClose.addEventListener('click', () => setInventoryOpen(false));
   el.brewBtn.addEventListener('click', () => handlers.onBrewElixir());
+  el.victoryContinue.addEventListener('click', () => {
+    el.victoryModal.classList.add('hidden');
+    if (handlers.onDismissVictory) handlers.onDismissVictory();
+  });
   el.btnSkiff.addEventListener('click', () => handlers.onToggleVehicle());
   el.btnAtlas.addEventListener('click', () => setAtlasOpen(!atlasOpen));
   el.minimapWrap.addEventListener('click', () => setAtlasOpen(!atlasOpen));
@@ -82,7 +99,7 @@ export function createHudController(handlers) {
     el.regionToastTitle.textContent = name;
     el.regionToastSub.textContent = subtitle;
     el.regionToast.classList.add('visible');
-    regionBannerTimer = 3.2;
+    regionBannerTimer = 3.0;
   }
 
   function openDialogue(npc) {
@@ -91,19 +108,23 @@ export function createHudController(handlers) {
     el.dialogueRole.textContent = npc.role;
     el.dialogueText.textContent = npc.greeting;
     el.dialogueBox.classList.remove('hidden');
+    el.bottomDock.classList.add('hidden');
   }
 
   function closeDialogue() {
     dialogueOpen = false;
     el.dialogueBox.classList.add('hidden');
+    if (!atlasOpen) el.bottomDock.classList.remove('hidden');
   }
 
   function setAtlasOpen(open) {
     atlasOpen = Boolean(open);
     el.atlasDrawer.classList.toggle('hidden', !atlasOpen);
-    // Hide top-right minimap & top compass while Atlas drawer is open to prevent any border overlap
+    // Keep 3D vista completely unobstructed on the left while browsing the 1:1 Atlas
+    el.leftHud.classList.toggle('hidden', atlasOpen);
     el.rightHud.classList.toggle('hidden', atlasOpen);
     el.compassHud.classList.toggle('hidden', atlasOpen);
+    el.bottomDock.classList.toggle('hidden', atlasOpen || dialogueOpen);
     if (atlasOpen) setInventoryOpen(false);
   }
 
@@ -119,7 +140,7 @@ export function createHudController(handlers) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ws-btn ${ws.activated ? 'active' : 'locked'}`;
-      btn.innerHTML = `<span class="ws-dot"></span><span class="ws-name">${ws.name}</span><span class="ws-tag">${ws.activated ? 'Fast Travel' : 'Unlit'}</span>`;
+      btn.innerHTML = `<span class="ws-dot"></span><span class="ws-name">${ws.name}</span><span class="ws-tag">${ws.activated ? 'Travel' : 'Pin'}</span>`;
       btn.addEventListener('click', () => {
         if (ws.activated) {
           handlers.onFastTravel(ws);
@@ -158,8 +179,20 @@ export function createHudController(handlers) {
     }
   }
 
+  function renderVictoryOverlay(questSys) {
+    const s = questSys.getSummaryCounts();
+    el.victoryStats.innerHTML = `
+      <div class="v-stat"><strong>${s.beaconsLit}/${s.beaconsTotal}</strong><span>Beacons Lit</span></div>
+      <div class="v-stat"><strong>${s.shardsFound}/${s.shardsTotal}</strong><span>Chart-Shards</span></div>
+      <div class="v-stat"><strong>${s.cargoesDone}/${s.cargoesTotal}</strong><span>Cargoes</span></div>
+      <div class="v-stat"><strong>${s.landmarksFound}/${s.landmarksTotal}</strong><span>Monuments</span></div>
+      <div class="v-stat"><strong>${s.realmsFound}/5</strong><span>Realms</span></div>
+      <div class="v-stat"><strong>${questSys.inventory.gold}G</strong><span>Expedition Gold</span></div>
+    `;
+    el.victoryModal.classList.remove('hidden');
+  }
+
   function updateCompass(cameraYaw, playerState, objective) {
-    // Camera forward vector in XZ is (-sin(yaw), -cos(yaw)); north is (0, -1) -> angle 0
     const viewAngle = Math.atan2(-Math.sin(cameraYaw), -Math.cos(cameraYaw));
     const fovHalf = 1.15;
     const markers = [
@@ -168,18 +201,16 @@ export function createHudController(handlers) {
       { label: 'S', angle: Math.PI, cls: 'cardinal' },
       { label: 'W', angle: -Math.PI * 0.5, cls: 'cardinal' },
     ];
-
     for (const lm of LANDMARKS) {
       const ang = Math.atan2(lm.x - playerState.x, -(lm.z - playerState.z));
-      markers.push({ label: '◆', title: lm.name, angle: ang, cls: 'landmark' });
+      markers.push({ label: '◆', angle: ang, cls: 'landmark' });
     }
     if (objective) {
       const objAng = Math.atan2(objective.x - playerState.x, -(objective.z - playerState.z));
       const dist = Math.round(Math.hypot(objective.x - playerState.x, objective.z - playerState.z));
       markers.push({ label: '★', angle: objAng, cls: 'objective' });
-      el.compassObjText.textContent = `${objective.label} · ${dist}m`;
+      el.compassObjText.textContent = `★ ${objective.label} · ${dist}m`;
     }
-
     let html = '';
     for (let i = 0; i < markers.length; i += 1) {
       const m = markers[i];
@@ -196,6 +227,7 @@ export function createHudController(handlers) {
 
   function update(dt, stateBundle) {
     const { playerState, questSys, biome, atmo, cameraYaw, objective, nearestPrompt } = stateBundle;
+    const counts = questSys.getSummaryCounts();
 
     if (regionBannerTimer > 0) {
       regionBannerTimer -= dt;
@@ -203,31 +235,33 @@ export function createHudController(handlers) {
     }
 
     el.hpFill.style.width = `${Math.round((playerState.hp / playerState.maxHp) * 100)}%`;
-    el.hpText.textContent = `${Math.round(playerState.hp)}/${playerState.maxHp}`;
+    el.hpText.textContent = `${Math.round(playerState.hp)}`;
     el.stamFill.style.width = `${Math.round((playerState.stamina / playerState.maxStamina) * 100)}%`;
     el.stamText.textContent = `${Math.round(playerState.stamina)}`;
     el.goldValue.textContent = `${questSys.inventory.gold}`;
-    const lit = questSys.waystones.filter((w) => w.activated).length;
-    el.shrineCount.textContent = `${lit}/5`;
+    el.shrineCount.textContent = `${counts.beaconsLit}/${counts.beaconsTotal}`;
+    el.shardCount.textContent = `${counts.shardsFound}/${counts.shardsTotal}`;
+    el.cargoCount.textContent = `${counts.cargoesDone}/${counts.cargoesTotal}`;
+    el.landmarkCount.textContent = `${counts.landmarksFound}/${counts.landmarksTotal}`;
     el.elixirCount.textContent = `${questSys.inventory.items.sunleaf_elixir}`;
 
     el.modeBadge.textContent = playerState.inVehicle
       ? (playerState.skiff.overWater ? 'SKIFF · HYDRO' : 'ZEPHYR SKIFF')
-      : (playerState.gliding ? 'SUNWING GLIDER' : 'ON FOOT');
+      : (playerState.gliding ? 'SUNWING GLIDE' : 'ON FOOT');
     el.modeBadge.className = `mode-badge ${playerState.inVehicle ? 'skiff' : 'foot'}`;
 
     el.regionName.textContent = biome.name;
     el.regionSub.textContent = biome.subtitle;
-    el.timeWeather.textContent = `${atmo.getClockText()} · ${atmo.getTimeLabel()} · ${atmo.getWeatherLabel()}`;
+    el.timeWeather.textContent = `${atmo.getClockText()} · ${atmo.getTimeLabel()}`;
 
     updateCompass(cameraYaw, playerState, objective);
 
-    // Quest tracker panel (compact & legible even on shrunk contact sheet)
+    // Compact top-3 core countable expeditions keep left HUD sleek & uncluttered
     let qHtml = '';
-    for (const q of questSys.quests) {
-      const doneCls = q.completed ? 'done' : '';
+    const displayQuests = questSys.quests.slice(0, 3);
+    for (const q of displayQuests) {
       qHtml += `
-        <div class="q-item ${q.type === 'MAIN' ? 'main' : 'side'} ${doneCls}">
+        <div class="q-item ${q.type === 'MAIN' ? 'main' : 'side'} ${q.completed ? 'done' : ''}">
           <div class="q-row">
             <span class="q-tag">${q.type}</span>
             <span class="q-title">${q.title}</span>
@@ -238,7 +272,15 @@ export function createHudController(handlers) {
     }
     el.questList.innerHTML = qHtml;
 
-    // Context interact prompt
+    const activeCargo = questSys.getActiveCargo();
+    if (activeCargo) {
+      const cd = Math.round(Math.hypot(activeCargo.toX - playerState.x, activeCargo.toZ - playerState.z));
+      el.activeCargoPill.textContent = `📦 ${activeCargo.cargoLabel} → ${activeCargo.toName} (${cd}m)`;
+      el.activeCargoPill.classList.remove('hidden');
+    } else {
+      el.activeCargoPill.classList.add('hidden');
+    }
+
     if (nearestPrompt) {
       el.promptBanner.textContent = nearestPrompt;
       el.promptBanner.classList.remove('hidden');
@@ -246,12 +288,24 @@ export function createHudController(handlers) {
       el.promptBanner.classList.add('hidden');
     }
 
-    // Floating event notifications
+    const mb = questSys.getMilestoneBanner();
+    if (mb && !atlasOpen) {
+      el.milestoneTitle.textContent = mb.title;
+      el.milestoneSub.textContent = mb.sub;
+      el.milestoneBanner.classList.remove('hidden');
+    } else {
+      el.milestoneBanner.classList.add('hidden');
+    }
+
     let toastHtml = '';
     for (const n of questSys.notifications) {
       toastHtml += `<div class="toast ${n.tone}">${n.text}</div>`;
     }
     el.toastStack.innerHTML = toastHtml;
+
+    if (questSys.isVictoryActive() && el.victoryModal.classList.contains('hidden')) {
+      renderVictoryOverlay(questSys);
+    }
 
     const wsSig = questSys.waystones.map((w) => (w.activated ? '1' : '0')).join('');
     if (atlasOpen && wsSig !== lastWaystoneSig) {
@@ -276,6 +330,8 @@ export function createHudController(handlers) {
     isAtlasOpen: () => atlasOpen,
     isInventoryOpen: () => invOpen,
     isDialogueOpen: () => dialogueOpen,
+    isVictoryOpen: () => !el.victoryModal.classList.contains('hidden'),
+    renderVictoryOverlay,
     update,
     forceRefreshPanels(questSys) {
       renderWaystoneButtons(questSys);

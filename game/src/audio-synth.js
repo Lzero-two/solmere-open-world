@@ -1,5 +1,5 @@
 // Zero-asset procedural WebAudio synthesizer: ambient horizon wind, biome pentatonic chimes,
-// footsteps, Zephyr Skiff hover turbine hum, blade slash, gather, chest & shrine chords.
+// footsteps, Zephyr Skiff hover turbine hum, shard chime, cargo fanfare, beacon & victory chords.
 
 export function createAudioSynth() {
   let ctx = null;
@@ -33,14 +33,12 @@ export function createAudioSynth() {
       masterGain.gain.value = muted ? 0 : 0.24;
       masterGain.connect(ctx.destination);
 
-      // Gentle filtered noise for open-world wind bed
       const bufSize = ctx.sampleRate * 2;
       const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       let last = 0;
       for (let i = 0; i < bufSize; i += 1) {
-        const w = Math.random() * 2 - 1;
-        last = (last + 0.03 * w) / 1.03;
+        last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03;
         data[i] = last * 2.2;
       }
       const noiseSrc = ctx.createBufferSource();
@@ -59,7 +57,6 @@ export function createAudioSynth() {
       windGain.connect(masterGain);
       noiseSrc.start();
 
-      // Continuous soft turbine harmonic for the Zephyr Skiff
       skiffOsc = ctx.createOscillator();
       skiffOsc.type = 'triangle';
       skiffOsc.frequency.value = 92;
@@ -68,7 +65,6 @@ export function createAudioSynth() {
       skiffOsc.connect(skiffGain);
       skiffGain.connect(masterGain);
       skiffOsc.start();
-
       initialized = true;
     } catch {
       initialized = false;
@@ -82,9 +78,7 @@ export function createAudioSynth() {
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
-    }
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
     g.gain.setValueAtTime(0.001, now);
     g.gain.linearRampToValueAtTime(peak, now + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, now + duration);
@@ -94,29 +88,25 @@ export function createAudioSynth() {
     osc.stop(now + duration + 0.02);
   }
 
-  function playSlash() {
-    playTone(540, 0.14, 'sawtooth', 0.14, 140);
-  }
-
+  function playSlash() { playTone(540, 0.14, 'sawtooth', 0.14, 140); }
   function playGather() {
     playTone(523.25, 0.16, 'triangle', 0.2);
     setTimeout(() => playTone(659.25, 0.22, 'triangle', 0.18), 75);
   }
-
+  function playShard() {
+    [587.33, 783.99, 1046.5].forEach((f, idx) => setTimeout(() => playTone(f, 0.26, 'sine', 0.19), idx * 65));
+  }
   function playChest() {
-    const notes = [392, 493.88, 587.33, 783.99];
-    notes.forEach((f, idx) => {
-      setTimeout(() => playTone(f, 0.38, 'triangle', 0.22), idx * 95);
-    });
+    [392, 493.88, 587.33, 783.99].forEach((f, idx) => setTimeout(() => playTone(f, 0.36, 'triangle', 0.22), idx * 90));
   }
-
   function playShrine() {
-    const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
-    chord.forEach((f, idx) => {
-      setTimeout(() => playTone(f, 0.85, 'sine', 0.2), idx * 110);
+    [261.63, 329.63, 392.0, 523.25, 659.25].forEach((f, idx) => setTimeout(() => playTone(f, 0.85, 'sine', 0.2), idx * 105));
+  }
+  function playVictory() {
+    [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      setTimeout(() => playTone(f, 1.1, 'triangle', 0.22), idx * 115);
     });
   }
-
   function playMount(mounted) {
     playTone(mounted ? 220 : 340, 0.2, 'sine', 0.18, mounted ? 440 : 180);
   }
@@ -124,10 +114,7 @@ export function createAudioSynth() {
   function update(dt, playerState, biomeId) {
     if (!initialized || muted || !ctx) return;
     const now = ctx.currentTime;
-
-    // Modulate wind & skiff hum smoothly
-    const windLevel = 0.06 + Math.min(0.16, playerState.speed * 0.005);
-    windGain.gain.setTargetAtTime(windLevel, now, 0.15);
+    windGain.gain.setTargetAtTime(0.06 + Math.min(0.16, playerState.speed * 0.005), now, 0.15);
 
     if (playerState.inVehicle) {
       const targetFreq = 86 + playerState.speed * 3.8 + (playerState.boostActive ? 44 : 0);
@@ -144,21 +131,17 @@ export function createAudioSynth() {
       }
     }
 
-    // Occasional serene pentatonic exploration motif
     noteAccum += dt;
     if (noteAccum > 3.6) {
       noteAccum = 0;
       const notes = SCALE_BY_BIOME[biomeId] || SCALE_BY_BIOME.village;
-      const pick = notes[Math.floor(Math.random() * notes.length)];
-      playTone(pick, 1.35, 'sine', 0.055);
+      playTone(notes[Math.floor(Math.random() * notes.length)], 1.35, 'sine', 0.055);
     }
   }
 
   function toggleMute() {
     muted = !muted;
-    if (masterGain && ctx) {
-      masterGain.gain.setTargetAtTime(muted ? 0 : 0.24, ctx.currentTime, 0.06);
-    }
+    if (masterGain && ctx) masterGain.gain.setTargetAtTime(muted ? 0 : 0.24, ctx.currentTime, 0.06);
     return muted;
   }
 
@@ -168,8 +151,10 @@ export function createAudioSynth() {
     isMuted: () => muted,
     playSlash,
     playGather,
+    playShard,
     playChest,
     playShrine,
+    playVictory,
     playMount,
     update,
   };

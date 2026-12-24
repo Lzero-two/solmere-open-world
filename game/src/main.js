@@ -1,26 +1,27 @@
-// Solmere: Horizon of Five Realms — Main Entry Point & Game Orchestrator
-// Pure static ES module architecture powered by offline Three.js WebGL2 + WebAudio.
+// Solmere: Horizon of Five Realms (v2) — Main Entry Point & Game Orchestrator
+// Pure static ES module architecture (offline Three.js r170 + procedural WebAudio).
+// Import order prioritizes core simulation, traversal, quests, atmosphere, and 1:1 Atlas.
 
 import * as THREE from 'three';
-import { createAudioSynth } from './audio-synth.js';
-import { buildBiomeProps } from './biome-props.js';
-import { createCameraAndInput } from './camera-input.js';
-import { buildWorldEntities } from './entities-ai.js';
-import { createHudController } from './hud-ui.js';
-import { buildLandmarksAndVillage } from './landmarks-village.js';
-import { createMapSystem } from './minimap-atlas.js';
-import { createPlayerAndVehicle } from './player-vehicle.js';
+import { LANDMARKS, WORLD_COUNTS } from './config.js';
 import { createQuestAndInventory } from './quest-inventory.js';
-import { applyShotPresetIfRequested } from './shot-director.js';
-import { createAtmosphereAndWater } from './sky-water.js';
 import { buildTerrainMesh, getDominantBiome } from './world-terrain.js';
+import { createAtmosphereAndWater } from './sky-water.js';
+import { createPlayerAndVehicle } from './player-vehicle.js';
+import { createMapSystem } from './minimap-atlas.js';
+import { createHudController } from './hud-ui.js';
+import { createCameraAndInput } from './camera-input.js';
+import { createAudioSynth } from './audio-synth.js';
+import { buildWorldEntities } from './entities-ai.js';
+import { buildLandmarksAndVillage } from './landmarks-village.js';
+import { buildBiomeProps } from './biome-props.js';
+import { applyShotPresetIfRequested } from './shot-director.js';
 
-function bootGame() {
+export function bootGame() {
   const viewport = document.getElementById('game-canvas');
   const minimapCanvas = document.getElementById('minimap-canvas');
   const atlasCanvas = document.getElementById('atlas-canvas');
 
-  // Renderer with cinema-grade ACES Filmic tone mapping & soft PCF shadows
   const renderer = new THREE.WebGLRenderer({
     canvas: viewport,
     antialias: true,
@@ -30,14 +31,13 @@ function bootGame() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.35, 1300);
+  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.35, 1350);
 
-  // Build world layers cleanly
   const terrainMesh = buildTerrainMesh();
   scene.add(terrainMesh);
 
@@ -57,27 +57,56 @@ function bootGame() {
   function findNearestInteractable() {
     const ps = playerCtrl.state;
     let best = null;
-    let bestDist = 7.2;
+    let bestDist = 7.4;
 
-    // 1. Waystone Shrines
+    // 1. Active cargo delivery dropzone
+    const activeCargo = questSys.getActiveCargo();
+    if (activeCargo) {
+      const dd = Math.hypot(activeCargo.toX - ps.x, activeCargo.toZ - ps.z);
+      if (dd < 7.8) {
+        return { kind: 'cargo_deliver', item: activeCargo, label: `[E] Deliver ${activeCargo.cargoLabel} (+${activeCargo.rewardGold}G)` };
+      }
+    }
+
+    // 2. Unlit Sundial Beacons
     for (const ws of questSys.waystones) {
       const d = Math.hypot(ws.x - ps.x, ws.z - ps.z);
       if (d < bestDist && !ws.activated) {
         bestDist = d;
-        best = { kind: 'shrine', item: ws, label: `[E] Rekindle ${ws.name}` };
+        best = { kind: 'shrine', item: ws, label: `[E] Relight ${ws.name}` };
       }
     }
 
-    // 2. Village NPCs
+    // 3. Available Cargo Pickups
+    for (const c of questSys.cargoes) {
+      if (c.status !== 'available') continue;
+      const d = Math.hypot(c.fromX - ps.x, c.fromZ - ps.z);
+      if (d < Math.min(bestDist, 6.2)) {
+        bestDist = d;
+        best = { kind: 'cargo_pickup', item: c, label: `[E] Accept Cargo: ${c.title} → ${c.toName}` };
+      }
+    }
+
+    // 4. Collectible Chart-Shards
+    for (const sh of entities.shardNodes) {
+      if (sh.collected) continue;
+      const d = Math.hypot(sh.x - ps.x, sh.z - ps.z);
+      if (d < Math.min(bestDist, 5.4)) {
+        bestDist = d;
+        best = { kind: 'shard', item: sh, label: `[E] Collect ${sh.name}` };
+      }
+    }
+
+    // 5. Village & Outpost NPCs
     for (const npc of entities.npcs) {
       const d = Math.hypot(npc.x - ps.x, npc.z - ps.z);
-      if (d < Math.min(bestDist, 5.4)) {
+      if (d < Math.min(bestDist, 5.5)) {
         bestDist = d;
         best = { kind: 'npc', item: npc, label: `[E] Speak with ${npc.name} (${npc.role})` };
       }
     }
 
-    // 3. Treasure Chests
+    // 6. Hidden Treasure Chests
     for (const ch of entities.chests) {
       if (ch.opened) continue;
       const d = Math.hypot(ch.x - ps.x, ch.z - ps.z);
@@ -87,7 +116,7 @@ function bootGame() {
       }
     }
 
-    // 4. Gatherable Blooms & Crystals
+    // 7. Gatherables
     for (const g of entities.gatherables) {
       if (g.collected) continue;
       const d = Math.hypot(g.x - ps.x, g.z - ps.z);
@@ -98,15 +127,27 @@ function bootGame() {
       }
     }
 
-    // 5. Parked Zephyr Skiff nearby
+    // 8. Parked Zephyr Skiff
     if (!ps.inVehicle) {
       const sd = Math.hypot(ps.skiff.x - ps.x, ps.skiff.z - ps.z);
       if (sd < Math.min(bestDist, 5.8)) {
         best = { kind: 'skiff', item: ps.skiff, label: '[E] / [V] Board Zephyr Skiff' };
       }
     }
-
     return best;
+  }
+
+  function relightBeaconById(shrineId) {
+    const res = questSys.activateWaystone(shrineId);
+    if (!res.lit) return false;
+    landmarks.setShrineActivated(shrineId);
+    if (res.victory) {
+      landmarks.triggerVictoryRadiance();
+      audio.playVictory();
+    } else {
+      audio.playShrine();
+    }
+    return true;
   }
 
   function handleInteract() {
@@ -118,11 +159,24 @@ function bootGame() {
     const target = findNearestInteractable();
     if (!target) return;
 
-    if (target.kind === 'shrine') {
-      if (questSys.activateWaystone(target.item.id)) {
-        landmarks.setShrineActivated(target.item.id);
-        audio.playShrine();
+    if (target.kind === 'cargo_deliver') {
+      const res = questSys.deliverCargo(target.item.id);
+      if (res) {
+        playerCtrl.state.carryingCargo = false;
+        if (res.skiffUpgraded) playerCtrl.state.skiffTurboLevel = 2;
+        audio.playChest();
       }
+    } else if (target.kind === 'cargo_pickup') {
+      if (questSys.pickupCargo(target.item.id)) {
+        playerCtrl.state.carryingCargo = true;
+        audio.playGather();
+      }
+    } else if (target.kind === 'shrine') {
+      relightBeaconById(target.item.id);
+    } else if (target.kind === 'shard') {
+      entities.markShardCollected(target.item);
+      questSys.collectChartShard(target.item.id);
+      audio.playShard();
     } else if (target.kind === 'npc') {
       hud.openDialogue(target.item);
       audio.playGather();
@@ -167,7 +221,7 @@ function bootGame() {
     if (changed) {
       audio.playMount(!prev);
       questSys.pushNotice(
-        !prev ? 'Zephyr Skiff Ready — Skim Land & Mirrormere Water!' : 'Dismounted — On-Foot Exploration',
+        !prev ? 'Zephyr Skiff Ready — Skim Roads & Mirrormere Sea!' : 'Dismounted — On-Foot Exploration',
         'cyan',
       );
     } else if (prev) {
@@ -217,11 +271,13 @@ function bootGame() {
       audio.unlock();
       return audio.toggleMute();
     },
+    onDismissVictory() {
+      questSys.dismissVictory();
+    },
   });
 
   const mapSys = createMapSystem(minimapCanvas, atlasCanvas, {
     onAtlasClick(wx, wz) {
-      // Check if clicking near an activated Waystone for instant fast travel
       for (const ws of questSys.waystones) {
         if (Math.hypot(ws.x - wx, ws.z - wz) < 22) {
           if (ws.activated) {
@@ -238,9 +294,7 @@ function bootGame() {
   });
 
   const camInput = createCameraAndInput(camera, viewport, scene, {
-    onUserActivity() {
-      audio.unlock();
-    },
+    onUserActivity() { audio.unlock(); },
     onToggleVehicle: handleToggleVehicle,
     onInteract: handleInteract,
     onAttack: handleAttack,
@@ -276,7 +330,6 @@ function bootGame() {
     },
   });
 
-  // Check if launched in deterministic screenshot/verification preset mode
   const shotPreset = applyShotPresetIfRequested({
     playerCtrl,
     entities,
@@ -298,20 +351,64 @@ function bootGame() {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // Expose lightweight debug telemetry hook for automated playtest verification
+  // Verification telemetry & complete end-to-end systems audit hook
   window.__SOLMERE__ = {
-    getState: () => ({
-      x: Number(playerCtrl.state.x.toFixed(2)),
-      y: Number(playerCtrl.state.y.toFixed(2)),
-      z: Number(playerCtrl.state.z.toFixed(2)),
-      inVehicle: playerCtrl.state.inVehicle,
-      hp: playerCtrl.state.hp,
-      gold: questSys.inventory.gold,
-      shrinesLit: questSys.waystones.filter((w) => w.activated).length,
-      biome: getDominantBiome(playerCtrl.state.x, playerCtrl.state.z, playerCtrl.state.y).name,
-      shot: shotPreset ? shotPreset.shot : null,
-      ready: true,
-    }),
+    getState: () => {
+      const counts = questSys.getSummaryCounts();
+      return {
+        x: Number(playerCtrl.state.x.toFixed(2)),
+        y: Number(playerCtrl.state.y.toFixed(2)),
+        z: Number(playerCtrl.state.z.toFixed(2)),
+        inVehicle: playerCtrl.state.inVehicle,
+        carryingCargo: playerCtrl.state.carryingCargo,
+        hp: playerCtrl.state.hp,
+        gold: questSys.inventory.gold,
+        shrinesLit: counts.beaconsLit,
+        shards: counts.shardsFound,
+        deliveries: counts.cargoesDone,
+        landmarksFound: counts.landmarksFound,
+        victoryReached: counts.victoryReached,
+        counts: WORLD_COUNTS,
+        biome: getDominantBiome(playerCtrl.state.x, playerCtrl.state.z, playerCtrl.state.y).name,
+        shot: shotPreset ? shotPreset.shot : null,
+        ready: true,
+      };
+    },
+    runSystemAudit: () => {
+      // Exercises real Chart-Shard collection, Cargo pickup/delivery, NPC dialogue,
+      // Alchemy brewing, Time/Weather cycle, Glider state, and 5-Beacon Victory win state.
+      const firstShard = entities.shardNodes[0];
+      entities.markShardCollected(firstShard);
+      const shardRes = questSys.collectChartShard(firstShard.id);
+
+      const cargoOk = questSys.pickupCargo('cargo_flour');
+      playerCtrl.state.carryingCargo = cargoOk;
+      const deliverRes = questSys.deliverCargo('cargo_flour');
+      playerCtrl.state.carryingCargo = false;
+
+      const brewOk = questSys.brewElixir();
+      const timeAfter = atmo.cycleTimePreset().label;
+      const weatherAfter = atmo.cycleWeather().label;
+
+      // Relight remaining beacons to verify win state triggers cleanly
+      for (const ws of questSys.waystones) {
+        if (!ws.activated) relightBeaconById(ws.id);
+      }
+      hud.renderVictoryOverlay(questSys);
+
+      return {
+        shardCollected: shardRes.count,
+        cargoPicked: cargoOk,
+        cargoDelivered: deliverRes.delivered,
+        elixirBrewed: brewOk,
+        timeAfter,
+        weatherAfter,
+        beaconsLit: questSys.getSummaryCounts().beaconsLit,
+        victoryReached: questSys.isVictoryReached(),
+        victoryModalVisible: hud.isVictoryOpen(),
+        worldCounts: WORLD_COUNTS,
+      };
+    },
   };
 
   let lastTime = performance.now();
@@ -323,7 +420,7 @@ function bootGame() {
     if (!shotPreset) elapsed += dt;
 
     const ps = playerCtrl.state;
-    const modalOpen = hud.isAtlasOpen() || hud.isInventoryOpen() || hud.isDialogueOpen();
+    const modalOpen = hud.isAtlasOpen() || hud.isInventoryOpen() || hud.isDialogueOpen() || hud.isVictoryOpen();
     const moveInput = started && !modalOpen && !shotPreset
       ? camInput.getMoveInput()
       : { forward: 0, right: 0, sprint: false, jumpPressed: false };
@@ -334,6 +431,22 @@ function bootGame() {
       playerCtrl.syncVisuals(elapsed);
     }
 
+    // Automatic walk-through pickup for Chart-Shards & Landmark discovery on approach
+    if (started && !shotPreset) {
+      for (const sh of entities.shardNodes) {
+        if (!sh.collected && Math.hypot(sh.x - ps.x, sh.z - ps.z) < 3.4) {
+          entities.markShardCollected(sh);
+          questSys.collectChartShard(sh.id);
+          audio.playShard();
+        }
+      }
+      for (const lm of LANDMARKS) {
+        if (Math.hypot(lm.x - ps.x, lm.z - ps.z) < 26) {
+          questSys.discoverLandmark(lm);
+        }
+      }
+    }
+
     const biome = getDominantBiome(ps.x, ps.z, ps.y);
     if (started && biome.id !== lastBiomeId) {
       lastBiomeId = biome.id;
@@ -342,18 +455,16 @@ function bootGame() {
     }
 
     const objective = questSys.getActiveObjective(ps.x, ps.z);
-
-    // Clear custom waypoint automatically upon arrival
     if (objective && objective.isCustom && Math.hypot(objective.x - ps.x, objective.z - ps.z) < 9) {
       questSys.setCustomWaypoint(null);
-      questSys.pushNotice('Arrived at marked waypoint!', 'mint');
+      questSys.pushNotice('Arrived at marked route!', 'mint');
     }
 
     const focus = { x: ps.x, y: ps.y, z: ps.z };
     atmo.update(shotPreset ? 0 : dt, elapsed, focus);
     landmarks.update(shotPreset ? 0 : dt, elapsed, atmo.getLampGlow());
     props.update(shotPreset ? 0 : dt, elapsed, focus, biome.id);
-    entities.update(shotPreset ? 0 : dt, elapsed, ps, (dmg, fx, fz) => {
+    entities.update(shotPreset ? 0 : dt, elapsed, ps, questSys, (dmg, fx, fz) => {
       if (playerCtrl.applyDamage(dmg, fx, fz)) {
         questSys.pushNotice(`Struck by guardian (-${dmg} HP)! Press [Q] to heal`, 'amber');
       }
