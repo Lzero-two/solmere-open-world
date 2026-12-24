@@ -1,0 +1,6 @@
+[
+  { "name": "1-horizon-overlook.jpg", "query": "?shot=overlook&seed=101" },
+  { "name": "2-village-exploration.jpg", "query": "?shot=village&seed=202" },
+  { "name": "3-skiff-water-canyon.jpg", "query": "?shot=skiff&seed=303" },
+  { "name": "4-atlas-twilight-peaks.jpg", "query": "?shot=peaks&seed=404" }
+]
