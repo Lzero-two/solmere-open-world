@@ -1,39 +1,49 @@
-// Quest progression, 5-Beacon relighting win state, 24 Chart-Shard collection,
+// Quest progression, 5-Beacon Leyline win state, 12 Sky-Current Windrings, 24 Chart-Shards,
 // 6 cross-realm Cargo Deliveries, 12 Landmark discoveries, and Alchemy inventory.
 
-import { CARGO_CONTRACTS, CHART_SHARDS, ITEM_CATALOG, LANDMARKS, WAYSTONES } from './config.js';
+import { CARGO_CONTRACTS, CHART_SHARDS, ITEM_CATALOG, LANDMARKS, WAYSTONES, WINDRINGS } from './config.js';
 
 export function buildInitialQuests() {
   return [
     {
       id: 'main_beacons',
       type: 'MAIN',
-      title: 'Relight 5 Sundial Beacons',
-      summary: 'Rekindle all 5 realm beacons across Solmere to restore the Astrolabe.',
+      title: 'Awaken 5 Leyline Beacons',
+      summary: 'Rekindle all 5 Sundial Beacons to weave sky-leylines into Astrolabe Citadel.',
       progress: 1,
       goal: WAYSTONES.length,
       completed: false,
       rewardGold: 300,
     },
     {
+      id: 'side_shards_chart',
+      type: 'ATLAS',
+      title: 'Recover 24 Chart-Shards',
+      summary: 'Collect gilded Chart-Shards along roads, viaducts & 12 monuments.',
+      progress: 0,
+      goal: CHART_SHARDS.length,
+      completed: false,
+      rewardGold: 240,
+    },
+    {
       id: 'side_cargoes',
       type: 'CARGO',
-      title: 'Cross-Realm Deliveries',
-      summary: 'Pick up and deliver 6 trade cargoes across Solmere roads & viaducts.',
+      title: 'Deliver 6 Realm Cargoes',
+      summary: 'Haul trade crates across Solmere harbors, canyons & alpine posts.',
       progress: 0,
       goal: CARGO_CONTRACTS.length,
       completed: false,
       rewardGold: 220,
     },
     {
-      id: 'side_shards_chart',
-      type: 'ATLAS',
-      title: 'Collect 24 Chart-Shards',
-      summary: 'Gather luminous Chart-Shards scattered across all 12 monuments.',
+      id: 'side_windrings',
+      type: 'SKY',
+      title: 'Ride 12 Sky Windrings',
+      summary: 'Glide or skim through Sky-Current Windrings for slipstream boosts.',
       progress: 0,
-      goal: CHART_SHARDS.length,
+      goal: WINDRINGS.length,
       completed: false,
-      rewardGold: 240,
+      rewardGold: 180,
     },
     {
       id: 'side_herbs',
@@ -60,8 +70,9 @@ export function buildInitialQuests() {
 
 export function createQuestAndInventory() {
   const waystones = WAYSTONES.map((w) => ({ ...w }));
-  const cargoes = CARGO_CONTRACTS.map((c) => ({ ...c, status: 'available' })); // available | carrying | delivered
+  const cargoes = CARGO_CONTRACTS.map((c) => ({ ...c, status: 'available' }));
   const chartShards = CHART_SHARDS.map((s) => ({ ...s, collected: false }));
+  const passedWindrings = new Set();
 
   const inventory = {
     gold: 65,
@@ -84,15 +95,18 @@ export function createQuestAndInventory() {
   let defeatedCount = 0;
   let victoryReached = false;
   let victoryDismissed = false;
-  let milestoneBanner = null; // { title, sub, tone, ttl }
+  let milestoneBanner = null;
+  let pulseCounter = 0;
 
   function pushNotice(text, tone = 'gold') {
-    notifications.unshift({ text, tone, ttl: 4.2 });
+    notifications.unshift({ text, tone, ttl: 4.0 });
     if (notifications.length > 3) notifications.length = 3;
+    pulseCounter += 1;
   }
 
   function triggerMilestone(title, sub, tone = 'gold') {
     milestoneBanner = { title, sub, tone, ttl: 3.6 };
+    pulseCounter += 1;
   }
 
   function updateNotices(dt) {
@@ -147,6 +161,26 @@ export function createQuestAndInventory() {
     return { delivered, total: cargoes.length, skiffUpgraded: delivered >= 2 };
   }
 
+  function recordWindringPass(ring, firstPass) {
+    if (!firstPass) {
+      pushNotice(`Slipstream Boost: ${ring.name}!`, 'cyan');
+      return { count: passedWindrings.size, total: WINDRINGS.length };
+    }
+    passedWindrings.add(ring.id);
+    inventory.gold += 25;
+    const q = quests.find((item) => item.id === 'side_windrings');
+    if (q) {
+      q.progress = passedWindrings.size;
+      if (q.progress >= q.goal && !q.completed) {
+        q.completed = true;
+        inventory.gold += q.rewardGold;
+        triggerMilestone('SKYFLOW MASTER', `All 12 Windrings Charted! (+${q.rewardGold}G)`, 'cyan');
+      }
+    }
+    pushNotice(`Windring Surged: ${ring.name} (${passedWindrings.size}/${WINDRINGS.length} · +25G)`, 'cyan');
+    return { count: passedWindrings.size, total: WINDRINGS.length };
+  }
+
   function collectChartShard(shardId) {
     const shard = chartShards.find((s) => s.id === shardId);
     if (!shard || shard.collected) return false;
@@ -160,10 +194,15 @@ export function createQuestAndInventory() {
       if (q.progress >= q.goal && !q.completed) {
         q.completed = true;
         inventory.gold += q.rewardGold;
-        triggerMilestone('MASTER CARTOGRAPHER', `All 24 Chart-Shards Collected! (+${q.rewardGold}G)`, 'gold');
-      } else if (count % 6 === 0) {
-        inventory.gold += 60;
-        triggerMilestone('ATLAS MILESTONE', `${count}/24 Chart-Shards Recovered (+60G Bonus)`, 'gold');
+        triggerMilestone('MASTER CARTOGRAPHER', `All 24 Chart-Shards Recovered! (+${q.rewardGold}G)`, 'gold');
+      } else if (count === 1 || count % 6 === 0) {
+        const bonus = count === 1 ? 20 : 60;
+        inventory.gold += bonus;
+        triggerMilestone(
+          count === 1 ? 'FIRST CHART-SHARD' : 'ATLAS MILESTONE',
+          `${shard.name} (${count}/24 · +${bonus}G Bonus)`,
+          'gold',
+        );
       }
     }
     pushNotice(`Chart-Shard Found: ${shard.name} (${count}/${chartShards.length})`, 'gold');
@@ -226,16 +265,16 @@ export function createQuestAndInventory() {
     const litCount = waystones.filter((w) => w.activated).length;
     const main = quests[0];
     main.progress = litCount;
-    pushNotice(`Beacon Relit: ${ws.name} (${litCount}/${main.goal})`, 'cyan');
+    pushNotice(`Leyline Awakened: ${ws.name} (${litCount}/${main.goal})`, 'cyan');
 
     if (litCount >= main.goal && !victoryReached) {
       main.completed = true;
       victoryReached = true;
       inventory.gold += main.rewardGold;
-      triggerMilestone('SOLMERE RESTORED', 'All 5 Sundial Beacons Illuminated — Horizon Reborn!', 'gold');
+      triggerMilestone('SOLMERE RESTORED', 'All 5 Sky-Leylines Linked — Astrolabe Reborn!', 'gold');
       return { lit: true, victory: true, litCount };
     }
-    triggerMilestone('BEACON RELIT', `${ws.name} (${litCount}/5) · Fast Travel Unlocked`, 'cyan');
+    triggerMilestone('LEYLINE AWAKENED', `${ws.name} (${litCount}/5) · Sky-Arc & Fast Travel Unlocked`, 'cyan');
     return { lit: true, victory: false, litCount };
   }
 
@@ -304,6 +343,17 @@ export function createQuestAndInventory() {
         isCustom: false,
       };
     }
+    // Guide brand-new explorers to the very first Overlook Shard right down the stone path (~11m)!
+    const firstShard = chartShards[0];
+    if (firstShard && !firstShard.collected && Math.hypot(firstShard.x - px, firstShard.z - pz) < 34) {
+      return {
+        x: firstShard.x,
+        z: firstShard.z,
+        label: 'Grab First Chart-Shard Ahead',
+        kind: 'shard',
+        isCustom: false,
+      };
+    }
     let best = null;
     let bestD = Infinity;
     for (let i = 0; i < waystones.length; i += 1) {
@@ -316,7 +366,7 @@ export function createQuestAndInventory() {
       }
     }
     if (best) {
-      return { x: best.x, z: best.z, label: `Relight ${best.name}`, kind: 'beacon', isCustom: false };
+      return { x: best.x, z: best.z, label: `Awaken ${best.name}`, kind: 'beacon', isCustom: false };
     }
     return { x: 18, z: -182, label: 'Astrolabe Citadel (Restored)', kind: 'citadel', isCustom: false };
   }
@@ -329,12 +379,15 @@ export function createQuestAndInventory() {
       shardsTotal: chartShards.length,
       cargoesDone: cargoes.filter((c) => c.status === 'delivered').length,
       cargoesTotal: cargoes.length,
+      windringsPassed: passedWindrings.size,
+      windringsTotal: WINDRINGS.length,
       landmarksFound: discoveredLandmarks.size,
       landmarksTotal: LANDMARKS.length,
       realmsFound: discoveredRealms.size,
       chestsOpened: quests.find((q) => q.id === 'side_chests')?.progress ?? 0,
       defeatedCount,
       victoryReached,
+      pulseCounter,
     };
   }
 
@@ -363,6 +416,7 @@ export function createQuestAndInventory() {
     updateNotices,
     pickupCargo,
     deliverCargo,
+    recordWindringPass,
     collectChartShard,
     addItem,
     recordChestOpened,

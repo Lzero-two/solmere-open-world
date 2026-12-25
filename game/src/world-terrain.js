@@ -1,5 +1,5 @@
-// Unified terrain heightfield with organic archipelago coastlines, alpine ridged peaks,
-// stepped Cindersteppe mesas, 8 Sunroad routes, 4 viaduct bridges, and PBR biome shading.
+// Unified terrain heightfield with organic fjord archipelago coastlines, dramatic alpine ridges,
+// stratified Cindersteppe mesas, 8 Sunroad routes, 4 viaducts, and high-detail bump-mapped PBR shading.
 
 import * as THREE from 'three';
 import {
@@ -56,10 +56,12 @@ export function sampleBiomeWeights(x, z) {
   canyon /= sum;
   peaks /= sum;
 
-  // Expanded, organic central Mirrormere inland sea with scenic coves
-  const lakeWarp = fbm2D(x * 0.015 + 3.1, z * 0.015 - 2.4, 3) * 18;
-  const lakeDist = Math.hypot((x - 6) * 0.96, (z - 16) * 1.06) + lakeWarp;
-  const lakeMask = 1 - smoothstep(68, 114, lakeDist);
+  // Dramatic asymmetric Mirrormere inland sea with winding coves and fjord inlets
+  const lakeWarp = fbm2D(x * 0.0155 + 3.1, z * 0.0155 - 2.4, 3) * 22;
+  const lakeAng = Math.atan2(z - 16, x - 6);
+  const coveCut = Math.sin(lakeAng * 3.0 + 0.8) * 10 + Math.cos(lakeAng * 5.0 - 0.6) * 6;
+  const lakeDist = Math.hypot((x - 6) * 0.94, (z - 16) * 1.08) + lakeWarp + coveCut;
+  const lakeMask = 1 - smoothstep(66, 114, lakeDist);
 
   return { village, forest, canyon, peaks, lakeMask, lakeDist };
 }
@@ -81,15 +83,21 @@ export function getDominantBiome(x, z, y) {
 }
 
 export function sampleContinentMask(x, z) {
-  // Organic archipelago silhouette: dramatic bays, peninsulas, and headlands (1:1 with Atlas)
+  // Sculpted natural archipelago silhouette with bold headlands, sea fjords & deep bays (1:1 with Atlas)
   const ang = Math.atan2(z, x);
-  const coastNoise = fbm2D(x * 0.0082 + 4.3, z * 0.0082 - 6.7, 3) * 0.16;
+  const coastNoise = fbm2D(x * 0.0086 + 4.3, z * 0.0086 - 6.7, 3) * 0.22;
   const fjordMod =
-    Math.sin(ang * 3.0 + 0.4) * 0.055 +
-    Math.cos(ang * 5.0 - 1.1) * 0.045 +
-    Math.sin(ang * 7.0 + 2.2) * 0.025;
-  const edgeR = Math.hypot(x / (WORLD_HALF * 0.92), z / (WORLD_HALF * 0.90)) + coastNoise + fjordMod;
-  return 1 - smoothstep(0.72, 0.97, edgeR);
+    Math.sin(ang * 3.0 + 0.5) * 0.105 +
+    Math.cos(ang * 5.0 - 1.2) * 0.078 +
+    Math.sin(ang * 7.0 + 2.4) * 0.045;
+  // Carve dramatic southern sea channel & northwestern sound while keeping all 5 realms & roads dry
+  const southBay = Math.exp(-((x - 16) * (x - 16) / 6200 + (z - 228) * (z - 228) / 4800)) * 0.34;
+  const nwSound = Math.exp(-((x + 258) * (x + 258) / 4800 + (z + 24) * (z + 24) / 4200)) * 0.28;
+  const neChannel = Math.exp(-((x - 245) * (x - 245) / 5200 + (z + 115) * (z + 115) / 4600)) * 0.28;
+  const edgeR =
+    Math.hypot(x / (WORLD_HALF * 0.92), z / (WORLD_HALF * 0.90)) +
+    coastNoise + fjordMod + southBay + nwSound + neChannel;
+  return 1 - smoothstep(0.68, 0.95, edgeR);
 }
 
 export function sampleTerrainHeight(x, z) {
@@ -97,34 +105,35 @@ export function sampleTerrainHeight(x, z) {
   const continentMask = sampleContinentMask(x, z);
 
   const macro = fbm2D(x * 0.0055, z * 0.0055, 4);
-  const detail = fbm2D(x * 0.022 + 5.2, z * 0.022 - 3.7, 3);
+  const detail = fbm2D(x * 0.024 + 5.2, z * 0.024 - 3.7, 3);
+  const microCrag = ridgedNoise2D(x * 0.048 - 1.3, z * 0.048 + 2.9, 2);
   const ridge = ridgedNoise2D(x * 0.0095 - 2.1, z * 0.0095 + 6.4, 4);
-  const sharpRidge = Math.pow(ridgedNoise2D(x * 0.0145 + 3.4, z * 0.0145 - 1.9, 4), 1.55);
+  const sharpRidge = Math.pow(ridgedNoise2D(x * 0.0148 + 3.4, z * 0.0148 - 1.9, 4), 1.65);
 
-  // 1. Hearthwind Coast: sunlit terraced rolling hills
-  const hVillage = 7.4 + macro * 6.2 + detail * 1.4;
+  // 1. Hearthwind Coast: terraced sunlit rolling coastal hills
+  const hVillage = 7.4 + macro * 6.4 + detail * 1.5;
 
   // 2. Verdant Weald: lush forest ridges and mossy hollows
-  const hForest = 12.2 + macro * 11.0 + ridge * 7.5 + detail * 2.1;
+  const hForest = 12.2 + macro * 11.2 + ridge * 7.8 + detail * 2.2;
 
-  // 3. Cindersteppe Ruins: crisp stepped sandstone mesas & stratified canyon walls
-  const rawCanyon = 10.5 + macro * 14.5 + ridge * 14.5;
-  const stepH = 7.2;
+  // 3. Cindersteppe Ruins: sharp carved sandstone mesas with crisp canyon benches
+  const rawCanyon = 10.2 + macro * 15.2 + ridge * 15.8;
+  const stepH = 6.8;
   const terraceStep = Math.floor(rawCanyon / stepH) * stepH;
-  const terraceFrac = smoothstep(0.24, 0.78, ((rawCanyon % stepH) + stepH) % stepH / stepH);
-  const hCanyon = terraceStep + terraceFrac * stepH + detail * 1.2;
+  const terraceFrac = smoothstep(0.32, 0.72, ((rawCanyon % stepH) + stepH) % stepH / stepH);
+  const hCanyon = terraceStep + terraceFrac * stepH + detail * 1.15 + microCrag * 0.85;
 
-  // 4. Frostcrown Peaks: sculpted alpine twin spires framing an open aurora notch behind the Citadel
+  // 4. Frostcrown Peaks: crisp chiseled alpine twin spires framing the Astrolabe Citadel
   const peakCore = Math.exp(-((x - 18) * (x - 18) / 13800 + (z + 186) * (z + 186) / 8600));
-  const spireWest = Math.exp(-((x + 68) * (x + 68) / 4200 + (z + 184) * (z + 184) / 3800));
-  const spireEast = Math.exp(-((x - 104) * (x - 104) / 4400 + (z + 178) * (z + 178) / 3800));
+  const spireWest = Math.exp(-((x + 70) * (x + 70) / 3800 + (z + 184) * (z + 184) / 3500));
+  const spireEast = Math.exp(-((x - 104) * (x - 104) / 4100 + (z + 178) * (z + 178) / 3500));
   const hPeaks =
     17.5 +
-    peakCore * 44.0 +
-    spireWest * 46.0 +
-    spireEast * 44.0 +
-    sharpRidge * 21.0 +
-    ridge * 11.0 +
+    peakCore * 44.5 +
+    spireWest * 50.0 +
+    spireEast * 47.0 +
+    sharpRidge * 24.5 +
+    ridge * 11.5 +
     detail * 2.0;
 
   let h =
@@ -133,19 +142,25 @@ export function sampleTerrainHeight(x, z) {
     hCanyon * w.canyon +
     hPeaks * w.peaks;
 
-  h = lerp(-10.5, h, continentMask);
+  h = lerp(-10.8, h, continentMask);
 
-  // Three irregular sea islets around the archipelago perimeter (organic silhouettes on 1:1 Atlas)
+  // Sculpted archipelago outer islets & sea stacks (visible on both 3D horizon & 1:1 Atlas)
   const iw = fbm2D(x * 0.045 + 1.7, z * 0.045 - 2.3, 2) * 9.5;
-  const outer1 = 1 - smoothstep(8, 25, Math.hypot((x + 248) * 1.25, (z - 205) * 0.85) + iw);
-  if (outer1 > 0.001) h = lerp(h, 6.5 + ridge * 6.0, outer1);
-  const outer2 = 1 - smoothstep(10, 29, Math.hypot((x - 242) * 0.82, (z - 195) * 1.28) - iw);
-  if (outer2 > 0.001) h = lerp(h, 9.5 + sharpRidge * 8.0, outer2);
-  const outer3 = 1 - smoothstep(9, 27, Math.hypot((x - 235) * 1.18, (z + 185) * 0.84) + iw * 0.85);
-  if (outer3 > 0.001) h = lerp(h, 11.0 + sharpRidge * 10.0, outer3);
+  const outerIslets = [
+    [-254, 204, 1.25, 0.85, 8, 26, 7.2 + ridge * 6.5],
+    [244, 198, 0.82, 1.28, 10, 30, 10.5 + sharpRidge * 8.5],
+    [238, -184, 1.18, 0.84, 9, 28, 12.0 + sharpRidge * 10.5],
+    [-250, -172, 0.92, 1.18, 8, 24, 9.0 + ridge * 7.5],
+    [18, 256, 1.35, 0.78, 7, 22, 6.2 + ridge * 5.2],
+  ];
+  for (let k = 0; k < outerIslets.length; k += 1) {
+    const [ix, iz, sx, sz, r0, r1, ih] = outerIslets[k];
+    const m = 1 - smoothstep(r0, r1, Math.hypot((x - ix) * sx, (z - iz) * sz) + (k % 2 ? -iw : iw));
+    if (m > 0.001) h = lerp(h, ih, m);
+  }
 
   // Carve central Mirrormere inland sea
-  h = lerp(h, -8.2 + detail * 1.1, smoothstep(0.14, 0.76, w.lakeMask));
+  h = lerp(h, -8.4 + detail * 1.1, smoothstep(0.14, 0.76, w.lakeMask));
 
   // Raise central Lumen Isle inside Mirrormere
   const isleDist = Math.hypot((x - 8) * 1.05, (z - 14) * 1.0);
@@ -154,11 +169,13 @@ export function sampleTerrainHeight(x, z) {
     h = lerp(h, 5.6 + detail * 0.85, isleMask);
   }
 
-  // Secondary scenic rocky islets inside Mirrormere (positioned clear of the SE skiff vista)
-  const islet2 = 1 - smoothstep(7, 18, Math.hypot(x + 48, z - 4));
-  if (islet2 > 0.001) h = lerp(h, 2.9 + detail * 0.7, islet2);
-  const islet3 = 1 - smoothstep(6, 16, Math.hypot(x - 56, z + 48));
-  if (islet3 > 0.001) h = lerp(h, 3.6 + detail * 0.7, islet3);
+  // Scenic sea stacks inside Mirrormere (positioned clear of primary sailing lanes)
+  const islet2 = 1 - smoothstep(7, 17, Math.hypot(x + 48, z - 4));
+  if (islet2 > 0.001) h = lerp(h, 3.2 + detail * 0.8, islet2);
+  const islet3 = 1 - smoothstep(6, 15, Math.hypot(x - 56, z + 48));
+  if (islet3 > 0.001) h = lerp(h, 4.1 + detail * 0.8, islet3);
+  const reef4 = 1 - smoothstep(4, 11, Math.hypot(x - 36, z - 82));
+  if (reef4 > 0.001) h = lerp(h, 2.2 + microCrag * 2.1, reef4);
 
   // Smoothly blend architectural flat pads
   for (let i = 0; i < FLAT_PADS.length; i += 1) {
@@ -170,12 +187,12 @@ export function sampleTerrainHeight(x, z) {
     }
   }
 
-  // Gentle road grading overland
+  // Crisp overland Sunroad grading
   if (h > 1.2) {
     const rd = sampleRoadDistance(x, z);
     if (rd < 7.2) {
-      const roadSmooth = 1 - smoothstep(2.4, 7.2, rd);
-      h -= detail * 1.25 * roadSmooth;
+      const roadSmooth = 1 - smoothstep(2.3, 7.2, rd);
+      h -= detail * 1.28 * roadSmooth;
     }
   }
 
@@ -228,13 +245,19 @@ export function sampleWalkableHeight(x, z) {
   return { y: groundY, onBridge: false, groundY };
 }
 
-export function createTerrainDetailTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(size, size);
+export function createTerrainDetailTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d');
+  const cImg = cCtx.createImageData(size, size);
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+  const bImg = bCtx.createImageData(size, size);
 
   const tileHash = (ix, iy, period) => {
     const wx = ((ix % period) + period) % period;
@@ -264,27 +287,45 @@ export function createTerrainDetailTexture() {
     const v = y / size;
     for (let x = 0; x < size; x += 1) {
       const u = x / size;
-      const blend =
-        tileNoise(u, v, 8) * 0.38 +
-        tileNoise(u, v, 16) * 0.28 +
-        tileNoise(u, v, 32) * 0.20 +
-        tileNoise(u, v, 64) * 0.14;
-      const val = clamp(0.88 + (blend - 0.5) * 0.24, 0.76, 1.0);
-      const c = Math.round(val * 255);
+      // Painterly brush-stroke & crisp mineral grain texture (breaks smooth plastic clay look!)
+      const n1 = tileNoise(u, v, 8);
+      const n2 = tileNoise(u * 1.0 + n1 * 0.08, v * 1.0 - n1 * 0.08, 24);
+      const n3 = tileNoise(u, v, 64);
+      const ridgeGrain = Math.abs(tileNoise(u, v, 32) * 2 - 1);
+      const strataStroke = Math.sin((v * 16 + n1 * 2.2) * Math.PI) * 0.5 + 0.5;
+
+      const albedoMod = clamp(0.84 + (n1 * 0.32 + n2 * 0.34 + n3 * 0.2 + strataStroke * 0.14 - 0.5) * 0.34, 0.72, 1.04);
+      const bumpVal = clamp(0.42 + (n2 * 0.45 + ridgeGrain * 0.35 + n3 * 0.2 - 0.5) * 0.95, 0.0, 1.0);
+
       const idx = (y * size + x) * 4;
-      img.data[idx] = c;
-      img.data[idx + 1] = c;
-      img.data[idx + 2] = c;
-      img.data[idx + 3] = 255;
+      const c = Math.round(albedoMod * 255);
+      cImg.data[idx] = c;
+      cImg.data[idx + 1] = Math.round(clamp(albedoMod * 0.995, 0, 1) * 255);
+      cImg.data[idx + 2] = Math.round(clamp(albedoMod * 0.975, 0, 1) * 255);
+      cImg.data[idx + 3] = 255;
+
+      const b = Math.round(bumpVal * 255);
+      bImg.data[idx] = b;
+      bImg.data[idx + 1] = b;
+      bImg.data[idx + 2] = b;
+      bImg.data[idx + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(32, 32);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  cCtx.putImageData(cImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const detailMap = new THREE.CanvasTexture(colorCanvas);
+  detailMap.wrapS = THREE.RepeatWrapping;
+  detailMap.wrapT = THREE.RepeatWrapping;
+  detailMap.repeat.set(36, 36);
+  detailMap.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(36, 36);
+
+  return { detailMap, bumpMap };
 }
 
 export function buildTerrainMesh() {
@@ -301,22 +342,24 @@ export function buildTerrainMesh() {
   geom.computeVertexNormals();
   const normals = geom.attributes.normal;
 
-  const colSand = new THREE.Color(0xefd9a8);
-  const colWetSand = new THREE.Color(0xc4aa7e);
-  const colVillageGrass = new THREE.Color(0x55a846);
-  const colVillageMeadow = new THREE.Color(0x88c953);
-  const colForestFloor = new THREE.Color(0x2d7842);
-  const colForestMoss = new THREE.Color(0x4b9952);
-  const colCanyonDirt = new THREE.Color(0xd96b38);
-  const colCanyonGold = new THREE.Color(0xed9d55);
-  const colCanyonStrata = new THREE.Color(0xa64226);
+  const colSand = new THREE.Color(0xf0d7a2);
+  const colWetSand = new THREE.Color(0xb5986b);
+  const colVillageGrass = new THREE.Color(0x4b9440);
+  const colVillageMeadow = new THREE.Color(0x88b84b);
+  const colVillageGold = new THREE.Color(0xb8b252);
+  const colForestFloor = new THREE.Color(0x235e36);
+  const colForestMoss = new THREE.Color(0x3f8448);
+  const colCanyonDirt = new THREE.Color(0xc75c2f);
+  const colCanyonGold = new THREE.Color(0xe6954c);
+  const colCanyonStrata = new THREE.Color(0x852f1b);
   const colSnow = new THREE.Color(0xf6fbff);
-  const colSnowShadow = new THREE.Color(0xd2e8ff);
-  const colRock = new THREE.Color(0x7c93ad);
-  const colRedRock = new THREE.Color(0xd66335);
-  const colRoad = new THREE.Color(0xdcc79b);
-  const colRoadEdge = new THREE.Color(0xb59f77);
-  const colAlpinePath = new THREE.Color(0xa6b8cc);
+  const colSnowShadow = new THREE.Color(0xc5defa);
+  const colAlpineRock = new THREE.Color(0x526780);
+  const colCoastRock = new THREE.Color(0x6e7880);
+  const colRedRock = new THREE.Color(0xb84a26);
+  const colRoad = new THREE.Color(0xdcc392);
+  const colRoadEdge = new THREE.Color(0x9e8860);
+  const colAlpinePath = new THREE.Color(0x96acc4);
   const tmp = new THREE.Color();
   const rockTmp = new THREE.Color();
 
@@ -328,26 +371,30 @@ export function buildTerrainMesh() {
     const slope = 1 - clamp(ny, 0, 1);
 
     const w = sampleBiomeWeights(x, z);
-    const patch = fbm2D(x * 0.035 + 1.9, z * 0.035 - 4.3, 3) * 0.5 + 0.5;
-    const fine = fbm2D(x * 0.09, z * 0.09, 2) * 0.5 + 0.5;
+    const patch = fbm2D(x * 0.036 + 1.9, z * 0.036 - 4.3, 3) * 0.5 + 0.5;
+    const fine = fbm2D(x * 0.095, z * 0.095, 2) * 0.5 + 0.5;
+    const warmDry = smoothstep(0.58, 0.85, patch);
 
-    const rV = lerp(colVillageGrass.r, colVillageMeadow.r, patch);
-    const gV = lerp(colVillageGrass.g, colVillageMeadow.g, patch);
-    const bV = lerp(colVillageGrass.b, colVillageMeadow.b, patch);
+    // Rich sunlit coastal meadows with golden-grass ridges
+    const rV = lerp(lerp(colVillageGrass.r, colVillageMeadow.r, patch), colVillageGold.r, warmDry * 0.35);
+    const gV = lerp(lerp(colVillageGrass.g, colVillageMeadow.g, patch), colVillageGold.g, warmDry * 0.35);
+    const bV = lerp(lerp(colVillageGrass.b, colVillageMeadow.b, patch), colVillageGold.b, warmDry * 0.35);
 
     const rF = lerp(colForestFloor.r, colForestMoss.r, patch);
     const gF = lerp(colForestFloor.g, colForestMoss.g, patch);
     const bF = lerp(colForestFloor.b, colForestMoss.b, patch);
 
-    const strata = Math.sin(y * 0.92 + fine * 1.4) * 0.5 + 0.5;
-    const rC = lerp(lerp(colCanyonDirt.r, colCanyonGold.r, patch), colCanyonStrata.r, strata * 0.45);
-    const gC = lerp(lerp(colCanyonDirt.g, colCanyonGold.g, patch), colCanyonStrata.g, strata * 0.45);
-    const bC = lerp(lerp(colCanyonDirt.b, colCanyonGold.b, patch), colCanyonStrata.b, strata * 0.45);
+    // Sharp multi-banded desert sandstone strata for Cindersteppe cliffs
+    const strataWave = Math.sin(y * 1.55 + fine * 1.6) * 0.5 + 0.5;
+    const strataBand = smoothstep(0.30, 0.74, strataWave);
+    const rC = lerp(lerp(colCanyonDirt.r, colCanyonGold.r, patch), colCanyonStrata.r, strataBand * 0.68);
+    const gC = lerp(lerp(colCanyonDirt.g, colCanyonGold.g, patch), colCanyonStrata.g, strataBand * 0.68);
+    const bC = lerp(lerp(colCanyonDirt.b, colCanyonGold.b, patch), colCanyonStrata.b, strataBand * 0.68);
 
-    const snowLine = smoothstep(21, 31, y + (patch - 0.5) * 5);
-    const rP = lerp(colForestFloor.r * 1.08, lerp(colSnowShadow.r, colSnow.r, fine), snowLine);
-    const gP = lerp(colForestFloor.g * 1.1, lerp(colSnowShadow.g, colSnow.g, fine), snowLine);
-    const bP = lerp(colForestFloor.b * 1.18, lerp(colSnowShadow.b, colSnow.b, fine), snowLine);
+    const snowLine = smoothstep(20, 31, y + (patch - 0.5) * 5);
+    const rP = lerp(colForestFloor.r * 1.06, lerp(colSnowShadow.r, colSnow.r, fine), snowLine);
+    const gP = lerp(colForestFloor.g * 1.08, lerp(colSnowShadow.g, colSnow.g, fine), snowLine);
+    const bP = lerp(colForestFloor.b * 1.15, lerp(colSnowShadow.b, colSnow.b, fine), snowLine);
 
     tmp.setRGB(
       rV * w.village + rF * w.forest + rC * w.canyon + rP * w.peaks,
@@ -355,50 +402,52 @@ export function buildTerrainMesh() {
       bV * w.village + bF * w.forest + bC * w.canyon + bP * w.peaks,
     );
 
-    const beachMask = 1 - smoothstep(0.6, 3.6, y);
+    const beachMask = 1 - smoothstep(0.55, 3.4, y);
     if (beachMask > 0.001) {
-      tmp.lerp(y < 0.25 ? colWetSand : colSand, beachMask * 0.9);
+      tmp.lerp(y < 0.3 ? colWetSand : colSand, beachMask * 0.92);
     }
 
-    // Crisp exposed cliffs: glacial blue-silver on snow peaks, bright terracotta on canyons
-    const rockMask = smoothstep(0.16, 0.36, slope);
+    // Crisp exposed cliffs: sculpted glacial slate on snow peaks, stratified terracotta on canyons
+    const rockMask = smoothstep(0.13, 0.31, slope);
     if (rockMask > 0.001) {
-      rockTmp.copy(colRock).lerp(colRedRock, w.canyon);
-      rockTmp.multiplyScalar(0.95 + strata * 0.18);
-      tmp.lerp(rockTmp, rockMask * (w.peaks > 0.4 ? 0.65 : 0.88));
+      rockTmp.copy(w.peaks > 0.35 ? colAlpineRock : colCoastRock).lerp(colRedRock, w.canyon);
+      rockTmp.multiplyScalar(0.84 + strataBand * 0.34);
+      tmp.lerp(rockTmp, rockMask * (w.peaks > 0.4 ? 0.82 : 0.92));
     }
 
-    // Bright alpine snow blanket across Frostcrown slopes (prevents warm terracotta bleed on snow peaks)
-    const highSnow = smoothstep(26, 42, y) * (1 - smoothstep(0.32, 0.58, slope));
+    // Crisp alpine snow blanket on upper peaks while letting steep dark rock ridges cut through!
+    const highSnow = smoothstep(26, 40, y) * (1 - smoothstep(0.24, 0.44, slope));
     if (highSnow > 0.001) {
       tmp.lerp(colSnow, highSnow * 0.96);
     }
-    if (z < -95 && y > 14 && w.peaks > 0.35) {
-      tmp.lerp(colSnowShadow, smoothstep(14, 26, y) * 0.65);
+    if (z < -95 && y > 14 && w.peaks > 0.35 && slope < 0.28) {
+      tmp.lerp(colSnowShadow, smoothstep(14, 26, y) * 0.58);
     }
 
-    // Sunroad cobblestone ribbon (switches to alpine stone paving above snowline)
+    // Cobblestone Sunroad with stone curb borders & tactile flagstones
     if (y > 1.35) {
       const rd = sampleRoadDistance(x, z);
-      if (rd < 4.5) {
-        const core = 1 - smoothstep(1.8, 3.2, rd);
-        const shoulder = 1 - smoothstep(2.8, 4.5, rd);
+      if (rd < 4.7) {
+        const core = 1 - smoothstep(1.9, 3.2, rd);
+        const shoulder = 1 - smoothstep(2.9, 4.7, rd);
+        const flagstone = Math.sin(x * 1.35 + Math.cos(z * 0.9)) * Math.cos(z * 1.35) * 0.055;
         const roadCol = y > 28 && w.peaks > 0.45 ? colAlpinePath : colRoad;
-        tmp.lerp(colRoadEdge, shoulder * (y > 28 ? 0.32 : 0.55));
-        tmp.lerp(roadCol, core * (y > 28 ? 0.62 : 0.86));
+        tmp.lerp(colRoadEdge, shoulder * (y > 28 ? 0.38 : 0.65));
+        tmp.lerp(roadCol, core * (y > 28 ? 0.68 : 0.9));
+        tmp.offsetHSL(0, 0, flagstone * core);
       }
     }
 
-    // Hearthwind cobblestone plaza with patterned warmth
+    // Hearthwind cobblestone plaza with crisp radial flagstone paving
     const plazaDist = Math.hypot(x + 136, z - 118);
-    if (plazaDist < 20) {
-      const pm = 1 - smoothstep(12, 20, plazaDist);
-      const cobble = Math.sin(x * 1.4) * Math.cos(z * 1.4) * 0.04;
-      tmp.lerp(colRoad, pm * 0.78);
+    if (plazaDist < 20.5) {
+      const pm = 1 - smoothstep(11, 20.5, plazaDist);
+      const cobble = (Math.sin(x * 2.1) * Math.cos(z * 2.1) + Math.sin((x + z) * 1.4)) * 0.048;
+      tmp.lerp(colRoad, pm * 0.84);
       tmp.offsetHSL(0, 0, cobble * pm);
     }
 
-    const microShade = 0.94 + fine * 0.12;
+    const microShade = 0.91 + fine * 0.16;
     colors[i * 3] = clamp(tmp.r * microShade, 0, 1);
     colors[i * 3 + 1] = clamp(tmp.g * microShade, 0, 1);
     colors[i * 3 + 2] = clamp(tmp.b * microShade, 0, 1);
@@ -406,11 +455,13 @@ export function buildTerrainMesh() {
 
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  const detailMap = createTerrainDetailTexture();
+  const { detailMap, bumpMap } = createTerrainDetailTextures();
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: detailMap,
-    roughness: 0.87,
+    bumpMap,
+    bumpScale: 0.42,
+    roughness: 0.89,
     metalness: 0.02,
   });
 

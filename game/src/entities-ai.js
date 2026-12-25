@@ -1,6 +1,6 @@
-// Living world entities: 6 Village & Outpost NPCs, 24 floating Chart-Shards,
-// 6 Cargo Pickup/Dropoff beacons, Moss Stags, 16 soaring coastal & alpine birds,
-// patrolling Constructs, gatherables, and 8 hidden treasure chests.
+// Living world entities: 6 animated Village & Outpost NPCs (with welcoming wave/idle motion),
+// 24 floating Chart-Shards, 6 Cargo Pickup/Dropoff beacons, sculpted Moss Stags,
+// 18 soaring dark-tipped coastal seabirds, patrolling Constructs, gatherables & 8 treasure chests.
 
 import * as THREE from 'three';
 import { CARGO_CONTRACTS, CHART_SHARDS, NPC_DEFS } from './config.js';
@@ -21,6 +21,18 @@ function createSoftGlowTex(innerHex, outerRgba) {
   return new THREE.CanvasTexture(c);
 }
 
+// Sculpted swept-wing seabird mesh (dark charcoal wingtips + white breast — reads clearly as a bird, never a white speck!)
+function createSweptBirdWingGeometry() {
+  const positions = new Float32Array([
+    0.0, 0.0, 0.25,   0.82, 0.14, 0.05,   0.0, 0.0, -0.25,
+    0.82, 0.14, 0.05, 1.55, -0.04, -0.32, 0.0, 0.0, -0.25,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildNpcCharacters(root) {
   const npcs = [];
   const matSkin = new THREE.MeshStandardMaterial({ color: 0xeec49c, roughness: 0.66 });
@@ -30,6 +42,8 @@ export function buildNpcCharacters(root) {
   const matStaff = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.88 });
   const matGoldTrim = new THREE.MeshStandardMaterial({ color: 0xf0c659, roughness: 0.32, metalness: 0.7 });
   const matMarker = new THREE.MeshBasicMaterial({ color: 0xffe46b });
+  const matShadow = new THREE.MeshBasicMaterial({ color: 0x0a1320, transparent: true, opacity: 0.32, depthWrite: false });
+  const goldGlowTex = createSoftGlowTex('#fff8d4', 'rgba(255,204,72,0.52)');
 
   for (const def of NPC_DEFS) {
     const g = new THREE.Group();
@@ -37,118 +51,150 @@ export function buildNpcCharacters(root) {
     g.position.set(def.x, y, def.z);
     g.rotation.y = def.facing;
 
+    // Grounded contact shadow disc so characters never look pasted onto plaza tiles
+    const shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.58, 16), matShadow);
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.04;
+    g.add(shadowDisc);
+
     const robeMat = new THREE.MeshStandardMaterial({ color: def.cloakColor, roughness: 0.8 });
     const tunicMat = new THREE.MeshStandardMaterial({ color: def.tunicColor, roughness: 0.82 });
 
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.43, 0.96, 10), robeMat);
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 0.96, 12), robeMat);
     skirt.position.y = 0.52;
     skirt.castShadow = true;
     g.add(skirt);
 
-    const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.31, 0.14, 10), matGoldTrim);
+    const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.32, 0.14, 12), matGoldTrim);
     sash.position.y = 0.98;
     g.add(sash);
 
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.66, 10), tunicMat);
-    torso.position.y = 1.32;
+    const upperBody = new THREE.Group();
+    upperBody.position.y = 1.02;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.66, 12), tunicMat);
+    torso.position.y = 0.3;
     torso.castShadow = true;
-    g.add(torso);
+    upperBody.add(torso);
 
-    const shawl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.45, 0.3, 10), robeMat);
-    shawl.position.y = 1.54;
+    const shawl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 0.32, 12), robeMat);
+    shawl.position.y = 0.52;
     shawl.castShadow = true;
-    g.add(shawl);
+    upperBody.add(shawl);
 
     const armGeo = new THREE.CapsuleGeometry(0.095, 0.44, 4, 8);
     const handGeo = new THREE.SphereGeometry(0.09, 8, 6);
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(armGeo, tunicMat);
-      arm.position.set(side * 0.4, 1.3, 0.06);
-      arm.rotation.z = side * 0.2;
-      arm.rotation.x = side === 1 ? -0.35 : -0.14;
-      arm.castShadow = true;
-      g.add(arm);
-      const hand = new THREE.Mesh(handGeo, matSkin);
-      hand.position.set(side * 0.46, 1.02, side === 1 ? 0.22 : 0.12);
-      g.add(hand);
-    }
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.4, 0.48, 0.04);
+    const lArm = new THREE.Mesh(armGeo, tunicMat);
+    lArm.position.y = -0.22;
+    lArm.castShadow = true;
+    const lHand = new THREE.Mesh(handGeo, matSkin);
+    lHand.position.set(0, -0.48, 0.04);
+    leftArmPivot.add(lArm, lHand);
+    upperBody.add(leftArmPivot);
+
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.4, 0.48, 0.04);
+    const rArm = new THREE.Mesh(armGeo, tunicMat);
+    rArm.position.y = -0.22;
+    rArm.castShadow = true;
+    const rHand = new THREE.Mesh(handGeo, matSkin);
+    rHand.position.set(0, -0.48, 0.04);
+    rightArmPivot.add(rArm, rHand);
+    upperBody.add(rightArmPivot);
 
     if (def.id === 'elder_alwin') {
-      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.3, 6), matStaff);
-      staff.position.set(0.56, 1.15, 0.24);
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.35, 6), matStaff);
+      staff.position.set(0.14, -0.2, 0.2);
       staff.castShadow = true;
-      g.add(staff);
-      const staffOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), matMarker);
-      staffOrb.position.set(0.56, 2.34, 0.24);
-      g.add(staffOrb);
+      const staffOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), matMarker);
+      staffOrb.position.set(0.14, 1.0, 0.2);
+      rightArmPivot.add(staff, staffOrb);
+      leftArmPivot.rotation.set(-0.65, 0, -0.35);
     } else if (def.id === 'herbalist_linna') {
       const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.26, 8), matStaff);
-      basket.position.set(0.48, 0.96, 0.24);
-      g.add(basket);
+      basket.position.set(0.08, -0.48, 0.18);
       const herbs = new THREE.Mesh(
         new THREE.DodecahedronGeometry(0.18, 0),
-        new THREE.MeshStandardMaterial({ color: 0x62e88a, emissive: 0x206835, emissiveIntensity: 0.5 }),
+        new THREE.MeshStandardMaterial({ color: 0x62e88a, emissive: 0x206835, emissiveIntensity: 0.55 }),
       );
-      herbs.position.set(0.48, 1.12, 0.24);
-      g.add(herbs);
+      herbs.position.set(0.08, -0.32, 0.18);
+      rightArmPivot.add(basket, herbs);
+      rightArmPivot.rotation.x = -0.45;
+      leftArmPivot.rotation.set(-0.75, 0, -0.4);
+    } else {
+      rightArmPivot.rotation.set(-0.4, 0, 0.18);
+      leftArmPivot.rotation.set(-0.2, 0, -0.15);
     }
 
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), matSkin);
-    head.position.y = 1.88;
+    head.position.y = 0.86;
     head.castShadow = true;
-    g.add(head);
+    upperBody.add(head);
     for (const ex of [-0.085, 0.085]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), matEye);
-      eye.position.set(ex, 1.9, 0.21);
-      g.add(eye);
+      eye.position.set(ex, 0.88, 0.21);
+      upperBody.add(eye);
     }
 
     if (def.id === 'elder_alwin') {
       const beard = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 8), matWhiteBeard);
       beard.rotation.x = Math.PI;
-      beard.position.set(0, 1.66, 0.17);
-      g.add(beard);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.06, 12), robeMat);
-      brim.position.y = 2.06;
-      g.add(brim);
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.24, 10), robeMat);
-      crown.position.y = 2.18;
-      g.add(crown);
+      beard.position.set(0, 0.64, 0.17);
+      upperBody.add(beard);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.06, 14), robeMat);
+      brim.position.y = 1.04;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.24, 12), robeMat);
+      crown.position.y = 1.16;
+      upperBody.add(brim, crown);
     } else {
       const hair = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), matHair);
-      hair.position.set(0, 1.91, -0.02);
-      g.add(hair);
-      const sunHat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.06, 12), robeMat);
-      sunHat.position.y = 2.08;
-      g.add(sunHat);
+      hair.position.set(0, 0.89, -0.02);
+      const sunHat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.06, 14), robeMat);
+      sunHat.position.y = 1.06;
+      upperBody.add(hair, sunHat);
     }
+    g.add(upperBody);
 
-    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), matMarker);
-    marker.position.y = 2.75;
-    g.add(marker);
+    // Refined floating quest gem (readable without overwhelming NPC silhouettes)
+    const markerGroup = new THREE.Group();
+    markerGroup.position.y = 2.74;
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), matMarker);
+    const mGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: goldGlowTex,
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mGlow.scale.set(0.95, 0.95, 1);
+    markerGroup.add(marker, mGlow);
+    g.add(markerGroup);
 
     root.add(g);
-    npcs.push({ ...def, y, group: g, marker });
+    npcs.push({ ...def, y, group: g, upperBody, leftArmPivot, rightArmPivot, marker: markerGroup });
   }
   return npcs;
 }
 
 export function buildChartShardsAndCargoes(root) {
   const shardNodes = [];
-  const goldGlowTex = createSoftGlowTex('#fff8d4', 'rgba(255,204,72,0.55)');
-  const cyanGlowTex = createSoftGlowTex('#e8ffff', 'rgba(72,226,255,0.55)');
+  const goldGlowTex = createSoftGlowTex('#fff8d4', 'rgba(255,204,72,0.58)');
+  const cyanGlowTex = createSoftGlowTex('#e8ffff', 'rgba(72,226,255,0.58)');
 
   const shardMat = new THREE.MeshStandardMaterial({
     color: 0xffe478,
     emissive: 0xffb830,
-    emissiveIntensity: 1.15,
-    roughness: 0.18,
-    metalness: 0.72,
+    emissiveIntensity: 1.35,
+    roughness: 0.16,
+    metalness: 0.75,
   });
   const shardRingMat = new THREE.MeshBasicMaterial({
     color: 0xffdf70,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.72,
     side: THREE.DoubleSide,
   });
 
@@ -157,41 +203,46 @@ export function buildChartShardsAndCargoes(root) {
     const g = new THREE.Group();
     g.position.set(s.x, sy, s.z);
 
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), shardMat);
-    crystal.scale.set(0.75, 1.45, 0.75);
-    crystal.position.y = 1.45;
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), shardMat);
+    crystal.scale.set(0.75, 1.5, 0.75);
+    crystal.position.y = 1.5;
     crystal.castShadow = true;
     g.add(crystal);
+
+    const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.06, 8, 20), shardMat);
+    orbitRing.position.y = 1.5;
+    orbitRing.rotation.x = 0.6;
+    g.add(orbitRing);
 
     const halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: goldGlowTex,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.88,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
-    halo.position.y = 1.45;
-    halo.scale.set(2.8, 2.8, 1);
+    halo.position.y = 1.5;
+    halo.scale.set(3.2, 3.2, 1);
     g.add(halo);
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 18), shardRingMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.88, 20), shardRingMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.12;
     g.add(ring);
 
     root.add(g);
-    shardNodes.push({ ...s, y: sy, collected: false, group: g, crystal, halo });
+    shardNodes.push({ ...s, y: sy, collected: false, group: g, crystal, orbitRing, halo });
   }
 
   // 6 Cargo Pickup Crates + Delivery Dropzone Pads
   const cargoNodes = [];
-  const crateWood = new THREE.MeshStandardMaterial({ color: 0x8a562d, roughness: 0.78 });
+  const crateWood = new THREE.MeshStandardMaterial({ color: 0x8a562d, roughness: 0.76 });
   const crateBand = new THREE.MeshStandardMaterial({
     color: 0x52ebff,
     emissive: 0x1ea8cc,
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.95,
     roughness: 0.25,
   });
   for (const c of CARGO_CONTRACTS) {
@@ -200,34 +251,34 @@ export function buildChartShardsAndCargoes(root) {
 
     const pickupGroup = new THREE.Group();
     pickupGroup.position.set(c.fromX, fy, c.fromZ);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.92, 1.15), crateWood);
-    box.position.y = 0.46;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.94, 1.18), crateWood);
+    box.position.y = 0.47;
     box.castShadow = true;
     box.receiveShadow = true;
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), crateBand);
-    strap.position.y = 0.52;
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.18, 1.24), crateBand);
+    strap.position.y = 0.54;
     const beacon = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: cyanGlowTex,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.84,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
-    beacon.position.y = 1.55;
-    beacon.scale.set(2.2, 2.2, 1);
+    beacon.position.y = 1.65;
+    beacon.scale.set(2.5, 2.5, 1);
     pickupGroup.add(box, strap, beacon);
     root.add(pickupGroup);
 
     const dropGroup = new THREE.Group();
     dropGroup.position.set(c.toX, ty, c.toZ);
     const dropRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.6, 2.15, 24),
+      new THREE.RingGeometry(1.6, 2.25, 24),
       new THREE.MeshBasicMaterial({
         color: 0x61f2a8,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.82,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -239,7 +290,7 @@ export function buildChartShardsAndCargoes(root) {
       new THREE.MeshBasicMaterial({
         color: 0x61f2a8,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.24,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -272,12 +323,16 @@ export function buildWorldEntities(scene) {
   const npcs = buildNpcCharacters(root);
   const { shardNodes, cargoNodes } = buildChartShardsAndCargoes(root);
 
-  // Wildlife: 6 Moss Stags & 16 Soaring Sea/Mountain Birds
+  // Wildlife: 8 Graceful Moss Stags grazing across meadows & forest trails
   const deerList = [];
-  const stagMat = new THREE.MeshStandardMaterial({ color: 0x9c6e46, roughness: 0.86 });
-  const antlerMat = new THREE.MeshStandardMaterial({ color: 0xe6d6b8, roughness: 0.72 });
+  const stagMat = new THREE.MeshStandardMaterial({ color: 0xa67448, roughness: 0.82 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe6d3b3, roughness: 0.85 });
+  const antlerMat = new THREE.MeshStandardMaterial({
+    color: 0xf7e7be, emissive: 0x6b5218, emissiveIntensity: 0.28, roughness: 0.62,
+  });
   const deerSpots = [
-    [-118, 62], [-142, 34], [-132, -56], [-165, -72], [-92, -96], [-124, 152],
+    [-122, 146], [-138, 152], [-118, 62], [-142, 34],
+    [-132, -56], [-165, -72], [-92, -96], [-128, 102],
   ];
   for (let i = 0; i < deerSpots.length; i += 1) {
     const [dx, dz] = deerSpots[i];
@@ -285,26 +340,35 @@ export function buildWorldEntities(scene) {
     const dg = new THREE.Group();
     dg.position.set(dx, dy, dz);
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 1.55), stagMat);
-    body.position.y = 1.15;
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.95, 6, 10), stagMat);
+    body.rotation.x = Math.PI / 2;
+    body.position.y = 1.12;
     body.castShadow = true;
     dg.add(body);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.78, 0.42), stagMat);
-    neck.position.set(0, 1.62, 0.65);
-    neck.rotation.x = 0.25;
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), bellyMat);
+    chest.position.set(0, 1.08, 0.42);
+    dg.add(chest);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.82, 8), stagMat);
+    neck.position.set(0, 1.56, 0.62);
+    neck.rotation.x = 0.28;
     dg.add(neck);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.56), stagMat);
-    head.position.set(0, 1.98, 0.92);
+    const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.34, 5, 8), stagMat);
+    head.rotation.x = Math.PI * 0.42;
+    head.position.set(0, 1.94, 0.86);
     dg.add(head);
     for (const side of [-1, 1]) {
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.75, 5), antlerMat);
-      ant.position.set(side * 0.22, 2.34, 0.82);
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.055, 0.82, 6), antlerMat);
+      ant.position.set(side * 0.24, 2.34, 0.78);
       ant.rotation.z = -side * 0.45;
       dg.add(ant);
+      const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.42, 5), antlerMat);
+      tine.position.set(side * 0.36, 2.48, 0.88);
+      tine.rotation.set(0.4, 0, -side * 0.85);
+      dg.add(tine);
     }
     const legs = [];
-    for (const [lx, lz] of [[-0.25, 0.48], [0.25, 0.48], [-0.25, -0.52], [0.25, -0.52]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.96, 0.16), stagMat);
+    for (const [lx, lz] of [[-0.22, 0.48], [0.22, 0.48], [-0.22, -0.52], [0.22, -0.52]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.96, 6), stagMat);
       leg.position.set(lx, 0.48, lz);
       leg.castShadow = true;
       dg.add(leg);
@@ -318,38 +382,39 @@ export function buildWorldEntities(scene) {
     });
   }
 
-  // 16 Soaring Sea Gulls & Alpine Hawks framing landmarks and open skies
+  // 18 Sculpted Dark-Tipped Soaring Seabirds & Alpine Hawks (distinct natural gull silhouette!)
   const birds = [];
-  const birdMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xdbeeff,
-    emissiveIntensity: 0.25,
-    roughness: 0.6,
+  const birdWingGeo = createSweptBirdWingGeometry();
+  const birdWingMat = new THREE.MeshStandardMaterial({
+    color: 0x263242,
+    roughness: 0.68,
     side: THREE.DoubleSide,
   });
+  const birdBodyMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.55 });
   const birdAnchors = [
-    { cx: 10, cz: 10, alt: 40, r: 42 },
-    { cx: -110, cz: 105, alt: 34, r: 48 },
-    { cx: 65, cz: 45, alt: 32, r: 38 },
-    { cx: 145, cz: 78, alt: 46, r: 44 },
-    { cx: 18, cz: -170, alt: 88, r: 45 },
+    { cx: 10, cz: 10, alt: 38, r: 44 },
+    { cx: -108, cz: 108, alt: 32, r: 42 },
+    { cx: 68, cz: 50, alt: 24, r: 34 },
+    { cx: 138, cz: 72, alt: 40, r: 42 },
+    { cx: 18, cz: -168, alt: 88, r: 46 },
   ];
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < 18; i += 1) {
     const anchor = birdAnchors[i % birdAnchors.length];
     const bg = new THREE.Group();
-    const wGeo = new THREE.PlaneGeometry(1.55, 0.48);
-    wGeo.translate(0.77, 0, 0);
-    const wingR = new THREE.Mesh(wGeo, birdMat);
-    const wingL = new THREE.Mesh(wGeo, birdMat);
-    wingL.rotation.y = Math.PI;
-    bg.add(wingR, wingL);
+    const bBody = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.95, 6), birdBodyMat);
+    bBody.rotation.x = Math.PI / 2;
+    const wingR = new THREE.Mesh(birdWingGeo, birdWingMat);
+    const wingL = new THREE.Mesh(birdWingGeo, birdWingMat);
+    wingL.scale.x = -1;
+    bg.add(bBody, wingR, wingL);
+    bg.scale.setScalar(1.25);
     root.add(bg);
     birds.push({
       group: bg, wingL, wingR, anchor,
-      angle: (i / 16) * Math.PI * 2,
-      radius: anchor.r * (0.68 + rng() * 0.52),
-      alt: anchor.alt + (rng() - 0.5) * 14,
-      speed: 0.24 + rng() * 0.16,
+      angle: (i / 18) * Math.PI * 2,
+      radius: anchor.r * (0.65 + rng() * 0.5),
+      alt: anchor.alt + (rng() - 0.5) * 12,
+      speed: 0.25 + rng() * 0.16,
       phase: rng() * 6,
     });
   }
@@ -453,7 +518,7 @@ export function buildWorldEntities(scene) {
   // 8 Hidden Treasure Chests
   const chests = [];
   const chestSpecs = [
-    { id: 'chest_1', name: 'Hearthwind Plaza Coffer', x: -137.5, z: 121.5, gold: 45 },
+    { id: 'chest_1', name: 'Hearthwind Plaza Coffer', x: -145.2, z: 123.6, gold: 45 },
     { id: 'chest_2', name: 'Overlook Cache', x: -162, z: 178, gold: 40 },
     { id: 'chest_3', name: 'Lumen Isle Reliquary', x: 20, z: 6, gold: 65 },
     { id: 'chest_4', name: 'Elder Canopy Strongbox', x: -164, z: -116, gold: 75 },
@@ -505,10 +570,13 @@ export function buildWorldEntities(scene) {
   function update(dt, elapsed, playerState, questSys, onPlayerHit) {
     for (let i = 0; i < npcs.length; i += 1) {
       const n = npcs[i];
-      n.marker.position.y = 2.72 + Math.sin(elapsed * 3.0 + i) * 0.16;
+      n.marker.position.y = 2.8 + Math.sin(elapsed * 3.0 + i) * 0.16;
       n.marker.rotation.y = elapsed * 1.5;
+      // Lively idle breathing & welcoming wave gesture
+      n.upperBody.position.y = 1.02 + Math.sin(elapsed * 2.2 + i) * 0.03;
+      n.leftArmPivot.rotation.z = -0.35 - Math.sin(elapsed * 3.4 + i) * 0.18;
       const dist = Math.hypot(playerState.x - n.x, playerState.z - n.z);
-      if (dist < 14) {
+      if (dist < 16) {
         const desired = Math.atan2(playerState.x - n.x, playerState.z - n.z);
         n.group.rotation.y = lerpAngle(n.group.rotation.y, desired, clamp(dt * 4, 0, 1));
       }
@@ -518,7 +586,9 @@ export function buildWorldEntities(scene) {
       const sh = shardNodes[i];
       if (sh.collected) continue;
       sh.crystal.rotation.y = elapsed * 2.1 + i * 0.4;
-      sh.crystal.position.y = 1.45 + Math.sin(elapsed * 2.8 + i) * 0.22;
+      sh.crystal.position.y = 1.5 + Math.sin(elapsed * 2.8 + i) * 0.24;
+      sh.orbitRing.position.y = sh.crystal.position.y;
+      sh.orbitRing.rotation.z = elapsed * 1.9 + i;
       sh.halo.position.y = sh.crystal.position.y;
     }
 
@@ -527,8 +597,8 @@ export function buildWorldEntities(scene) {
     for (let i = 0; i < deerList.length; i += 1) {
       const d = deerList[i];
       const pDist = Math.hypot(playerState.x - d.x, playerState.z - d.z);
-      let spd = 2.2;
-      if (pDist < 12) {
+      let spd = 2.4;
+      if (pDist < 11) {
         d.fleeing = true;
         const len = Math.max(0.1, Math.hypot(d.x - playerState.x, d.z - playerState.z));
         d.targetX = d.x + ((d.x - playerState.x) / len) * 18;
@@ -538,7 +608,7 @@ export function buildWorldEntities(scene) {
         d.fleeing = false;
         d.wanderTimer -= dt;
         if (d.wanderTimer <= 0) {
-          d.wanderTimer = 3.5 + rng() * 4.0;
+          d.wanderTimer = 3.2 + rng() * 3.8;
           const a = rng() * Math.PI * 2;
           const r = 6 + rng() * 14;
           d.targetX = d.homeX + Math.cos(a) * r;
@@ -573,10 +643,10 @@ export function buildWorldEntities(scene) {
       b.angle += b.speed * dt;
       const bx = b.anchor.cx + Math.cos(b.angle) * b.radius;
       const bz = b.anchor.cz + Math.sin(b.angle) * b.radius;
-      const by = b.alt + Math.sin(elapsed * 1.4 + b.phase) * 2.2;
+      const by = b.alt + Math.sin(elapsed * 1.4 + b.phase) * 2.4;
       b.group.position.set(bx, by, bz);
       b.group.rotation.y = -b.angle;
-      const flap = Math.sin(elapsed * 6.5 + b.phase) * 0.48;
+      const flap = Math.sin(elapsed * 6.8 + b.phase) * 0.52;
       b.wingR.rotation.z = flap;
       b.wingL.rotation.z = -flap;
     }

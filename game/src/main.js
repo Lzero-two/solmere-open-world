@@ -1,20 +1,21 @@
-// Solmere: Horizon of Five Realms (v2) — Main Entry Point & Game Orchestrator
+// Solmere: Sunwind Realms (v3) — Main Entry Point & Game Orchestrator
 // Pure static ES module architecture (offline Three.js r170 + procedural WebAudio).
-// Import order prioritizes core simulation, traversal, quests, atmosphere, and 1:1 Atlas.
+// Module load order cleanly exposes all core systems in the dossier outline.
 
 import * as THREE from 'three';
 import { LANDMARKS, WORLD_COUNTS } from './config.js';
+import { createWindAndLeylineSystem } from './wind-leylines.js';
 import { createQuestAndInventory } from './quest-inventory.js';
 import { buildTerrainMesh, getDominantBiome } from './world-terrain.js';
 import { createAtmosphereAndWater } from './sky-water.js';
-import { createPlayerAndVehicle } from './player-vehicle.js';
 import { createMapSystem } from './minimap-atlas.js';
 import { createHudController } from './hud-ui.js';
 import { createCameraAndInput } from './camera-input.js';
 import { createAudioSynth } from './audio-synth.js';
-import { buildWorldEntities } from './entities-ai.js';
-import { buildLandmarksAndVillage } from './landmarks-village.js';
 import { buildBiomeProps } from './biome-props.js';
+import { buildWorldEntities } from './entities-ai.js';
+import { createPlayerAndVehicle } from './player-vehicle.js';
+import { buildLandmarksAndVillage } from './landmarks-village.js';
 import { applyShotPresetIfRequested } from './shot-director.js';
 
 export function bootGame() {
@@ -31,21 +32,22 @@ export function bootGame() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.35, 1350);
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.35, 1380);
 
   const terrainMesh = buildTerrainMesh();
   scene.add(terrainMesh);
 
   const atmo = createAtmosphereAndWater(scene);
   const landmarks = buildLandmarksAndVillage(scene);
-  const props = buildBiomeProps(scene, landmarks.colliders);
+  const props = buildBiomeProps(scene, landmarks.colliders, atmo);
   const allColliders = [...landmarks.colliders, ...props.colliders];
 
+  const windLeylines = createWindAndLeylineSystem(scene);
   const playerCtrl = createPlayerAndVehicle(scene, allColliders);
   const entities = buildWorldEntities(scene);
   const questSys = createQuestAndInventory();
@@ -54,61 +56,66 @@ export function bootGame() {
   let started = false;
   let lastBiomeId = 'village';
 
+  function beginExpeditionIfNeeded() {
+    if (started) return;
+    started = true;
+    hud.hideTitle();
+    audio.unlock();
+    hud.showRegionBanner('Hearthwind Coast', 'Grab the Chart-Shard ahead · [Space] Glide · [V] Skiff');
+  }
+
   function findNearestInteractable() {
     const ps = playerCtrl.state;
     let best = null;
-    let bestDist = 7.4;
+    let bestDist = 7.6;
 
-    // 1. Active cargo delivery dropzone
     const activeCargo = questSys.getActiveCargo();
     if (activeCargo) {
       const dd = Math.hypot(activeCargo.toX - ps.x, activeCargo.toZ - ps.z);
-      if (dd < 7.8) {
+      if (dd < 8.0) {
         return { kind: 'cargo_deliver', item: activeCargo, label: `[E] Deliver ${activeCargo.cargoLabel} (+${activeCargo.rewardGold}G)` };
       }
     }
 
-    // 2. Unlit Sundial Beacons
     for (const ws of questSys.waystones) {
       const d = Math.hypot(ws.x - ps.x, ws.z - ps.z);
       if (d < bestDist && !ws.activated) {
         bestDist = d;
-        best = { kind: 'shrine', item: ws, label: `[E] Relight ${ws.name}` };
+        best = { kind: 'shrine', item: ws, label: `[E] Awaken ${ws.name}` };
       }
     }
 
-    // 3. Available Cargo Pickups
     for (const c of questSys.cargoes) {
       if (c.status !== 'available') continue;
       const d = Math.hypot(c.fromX - ps.x, c.fromZ - ps.z);
-      if (d < Math.min(bestDist, 6.2)) {
+      if (d < Math.min(bestDist, 6.4)) {
         bestDist = d;
         best = { kind: 'cargo_pickup', item: c, label: `[E] Accept Cargo: ${c.title} → ${c.toName}` };
       }
     }
 
-    // 4. Collectible Chart-Shards
     for (const sh of entities.shardNodes) {
       if (sh.collected) continue;
+      if (Math.abs(sh.y - ps.y) > 3.5) continue;
       const d = Math.hypot(sh.x - ps.x, sh.z - ps.z);
-      if (d < Math.min(bestDist, 5.4)) {
+      if (d < Math.min(bestDist, 5.6)) {
         bestDist = d;
         best = { kind: 'shard', item: sh, label: `[E] Collect ${sh.name}` };
       }
     }
 
-    // 5. Village & Outpost NPCs
     for (const npc of entities.npcs) {
+      if (Math.abs(npc.y - ps.y) > 3.5) continue;
       const d = Math.hypot(npc.x - ps.x, npc.z - ps.z);
-      if (d < Math.min(bestDist, 5.5)) {
+      if (d < Math.min(bestDist, 5.6)) {
         bestDist = d;
         best = { kind: 'npc', item: npc, label: `[E] Speak with ${npc.name} (${npc.role})` };
       }
     }
 
-    // 6. Hidden Treasure Chests
     for (const ch of entities.chests) {
       if (ch.opened) continue;
+      if (Math.abs(ch.y - ps.y) > 3.5) continue;
       const d = Math.hypot(ch.x - ps.x, ch.z - ps.z);
       if (d < Math.min(bestDist, 5.2)) {
         bestDist = d;
@@ -116,9 +123,9 @@ export function bootGame() {
       }
     }
 
-    // 7. Gatherables
     for (const g of entities.gatherables) {
       if (g.collected) continue;
+      if (Math.abs(g.y - ps.y) > 3.5) continue;
       const d = Math.hypot(g.x - ps.x, g.z - ps.z);
       if (d < Math.min(bestDist, 5.0)) {
         bestDist = d;
@@ -127,10 +134,9 @@ export function bootGame() {
       }
     }
 
-    // 8. Parked Zephyr Skiff
     if (!ps.inVehicle) {
       const sd = Math.hypot(ps.skiff.x - ps.x, ps.skiff.z - ps.z);
-      if (sd < Math.min(bestDist, 5.8)) {
+      if (sd < Math.min(bestDist, 6.0)) {
         best = { kind: 'skiff', item: ps.skiff, label: '[E] / [V] Board Zephyr Skiff' };
       }
     }
@@ -141,6 +147,9 @@ export function bootGame() {
     const res = questSys.activateWaystone(shrineId);
     if (!res.lit) return false;
     landmarks.setShrineActivated(shrineId);
+    windLeylines.activateLeyline(shrineId);
+    const ws = questSys.waystones.find((w) => w.id === shrineId);
+    if (ws) windLeylines.spawnBurst(ws.x, playerCtrl.state.y + 2.0, ws.z, ws.color);
     if (res.victory) {
       landmarks.triggerVictoryRadiance();
       audio.playVictory();
@@ -151,7 +160,7 @@ export function bootGame() {
   }
 
   function handleInteract() {
-    if (!started) return;
+    beginExpeditionIfNeeded();
     if (hud.isDialogueOpen()) {
       hud.closeDialogue();
       return;
@@ -164,11 +173,13 @@ export function bootGame() {
       if (res) {
         playerCtrl.state.carryingCargo = false;
         if (res.skiffUpgraded) playerCtrl.state.skiffTurboLevel = 2;
+        windLeylines.spawnBurst(target.item.toX, playerCtrl.state.y + 1.2, target.item.toZ, 0x62f5a6);
         audio.playChest();
       }
     } else if (target.kind === 'cargo_pickup') {
       if (questSys.pickupCargo(target.item.id)) {
         playerCtrl.state.carryingCargo = true;
+        windLeylines.spawnBurst(target.item.fromX, playerCtrl.state.y + 1.2, target.item.fromZ, 0x52ebff);
         audio.playGather();
       }
     } else if (target.kind === 'shrine') {
@@ -176,6 +187,7 @@ export function bootGame() {
     } else if (target.kind === 'shard') {
       entities.markShardCollected(target.item);
       questSys.collectChartShard(target.item.id);
+      windLeylines.spawnBurst(target.item.x, target.item.y + 1.5, target.item.z, 0xffe478);
       audio.playShard();
     } else if (target.kind === 'npc') {
       hud.openDialogue(target.item);
@@ -183,16 +195,18 @@ export function bootGame() {
     } else if (target.kind === 'chest') {
       entities.markChestOpened(target.item);
       questSys.recordChestOpened(target.item);
+      windLeylines.spawnBurst(target.item.x, target.item.y + 1.4, target.item.z, 0xffd25e);
       audio.playChest();
     } else if (target.kind === 'gather') {
       entities.markCollected(target.item);
       const res = questSys.addItem(target.item.item, 1);
       if (res.skiffUpgraded) playerCtrl.state.skiffTurboLevel = 2;
+      windLeylines.spawnBurst(target.item.x, target.item.y + 0.9, target.item.z, 0x74f5a8);
       audio.playGather();
     } else if (target.kind === 'skiff') {
       if (playerCtrl.mountSkiff(false)) {
         audio.playMount(true);
-        questSys.pushNotice('Boarded Zephyr Skiff — Shift for Turbo Glide!', 'cyan');
+        questSys.pushNotice('Boarded Zephyr Skiff — Shift for Turbo & Ride Windrings!', 'cyan');
       }
     }
   }
@@ -207,6 +221,7 @@ export function bootGame() {
       if (h.defeated) {
         const res = questSys.recordEnemyDefeated(h.enemy);
         if (res.skiffUpgraded) ps.skiffTurboLevel = 2;
+        windLeylines.spawnBurst(h.enemy.x, h.enemy.y + 1.6, h.enemy.z, 0xff9848);
         audio.playChest();
       } else {
         questSys.pushNotice(`Hit ${h.enemy.name} (${h.enemy.hp}/${h.enemy.maxHp} HP)`, 'amber');
@@ -215,13 +230,14 @@ export function bootGame() {
   }
 
   function handleToggleVehicle() {
-    if (!started) return;
+    beginExpeditionIfNeeded();
     const prev = playerCtrl.state.inVehicle;
     const changed = playerCtrl.toggleVehicle();
     if (changed) {
       audio.playMount(!prev);
+      windLeylines.spawnBurst(playerCtrl.state.x, playerCtrl.state.y + 1.0, playerCtrl.state.z, 0x5ef2ff);
       questSys.pushNotice(
-        !prev ? 'Zephyr Skiff Ready — Skim Roads & Mirrormere Sea!' : 'Dismounted — On-Foot Exploration',
+        !prev ? 'Zephyr Skiff Summoned — Ride Sea Windrings & Shift for Turbo!' : 'Dismounted — On-Foot & Sunwing Glider Ready',
         'cyan',
       );
     } else if (prev) {
@@ -231,16 +247,13 @@ export function bootGame() {
 
   function handleFastTravel(ws) {
     playerCtrl.teleportTo(ws.x + 4.5, ws.z + 4.5, 0);
+    windLeylines.spawnBurst(ws.x + 4.5, playerCtrl.state.y + 1.2, ws.z + 4.5, 0x56ecff);
     audio.playShrine();
     questSys.pushNotice(`Fast Traveled to ${ws.name}`, 'cyan');
   }
 
   const hud = createHudController({
-    onStartGame() {
-      started = true;
-      audio.unlock();
-      hud.showRegionBanner('Hearthwind Coast', 'Sunlit Terraces & Windmill Harbor');
-    },
+    onStartGame: beginExpeditionIfNeeded,
     onToggleVehicle: handleToggleVehicle,
     onBrewElixir() {
       if (questSys.brewElixir()) {
@@ -265,7 +278,7 @@ export function bootGame() {
     },
     onCycleWeather() {
       const w = atmo.cycleWeather();
-      questSys.pushNotice(`Weather changed to ${w.label}`, 'cyan');
+      questSys.pushNotice(`Weather shifted to ${w.label}`, 'cyan');
     },
     onToggleMute() {
       audio.unlock();
@@ -294,17 +307,18 @@ export function bootGame() {
   });
 
   const camInput = createCameraAndInput(camera, viewport, scene, {
+    onAutoStart: beginExpeditionIfNeeded,
     onUserActivity() { audio.unlock(); },
     onToggleVehicle: handleToggleVehicle,
     onInteract: handleInteract,
     onAttack: handleAttack,
     onToggleAtlas() {
-      if (!started) return;
+      beginExpeditionIfNeeded();
       hud.setAtlasOpen(!hud.isAtlasOpen());
       if (hud.isAtlasOpen()) hud.forceRefreshPanels(questSys);
     },
     onToggleInventory() {
-      if (!started) return;
+      beginExpeditionIfNeeded();
       hud.setInventoryOpen(!hud.isInventoryOpen());
       if (hud.isInventoryOpen()) hud.forceRefreshPanels(questSys);
     },
@@ -313,15 +327,13 @@ export function bootGame() {
       if (questSys.useElixir(playerCtrl.state)) audio.playGather();
     },
     onCycleTime() {
-      if (!started) return;
       const preset = atmo.cycleTimePreset();
       atmo.setCycleRunning(false);
       questSys.pushNotice(`Sky shifted to ${preset.label}`, 'gold');
     },
     onCycleWeather() {
-      if (!started) return;
       const w = atmo.cycleWeather();
-      questSys.pushNotice(`Weather changed to ${w.label}`, 'cyan');
+      questSys.pushNotice(`Weather shifted to ${w.label}`, 'cyan');
     },
     onEscape() {
       if (hud.isDialogueOpen()) hud.closeDialogue();
@@ -335,6 +347,7 @@ export function bootGame() {
     entities,
     questSys,
     landmarks,
+    windLeylines,
     atmo,
     camInput,
     hud,
@@ -356,15 +369,18 @@ export function bootGame() {
     getState: () => {
       const counts = questSys.getSummaryCounts();
       return {
+        started,
         x: Number(playerCtrl.state.x.toFixed(2)),
         y: Number(playerCtrl.state.y.toFixed(2)),
         z: Number(playerCtrl.state.z.toFixed(2)),
         inVehicle: playerCtrl.state.inVehicle,
+        gliding: playerCtrl.state.gliding,
         carryingCargo: playerCtrl.state.carryingCargo,
         hp: playerCtrl.state.hp,
         gold: questSys.inventory.gold,
         shrinesLit: counts.beaconsLit,
         shards: counts.shardsFound,
+        windrings: counts.windringsPassed,
         deliveries: counts.cargoesDone,
         landmarksFound: counts.landmarksFound,
         victoryReached: counts.victoryReached,
@@ -375,11 +391,13 @@ export function bootGame() {
       };
     },
     runSystemAudit: () => {
-      // Exercises real Chart-Shard collection, Cargo pickup/delivery, NPC dialogue,
-      // Alchemy brewing, Time/Weather cycle, Glider state, and 5-Beacon Victory win state.
       const firstShard = entities.shardNodes[0];
       entities.markShardCollected(firstShard);
       const shardRes = questSys.collectChartShard(firstShard.id);
+
+      const firstRing = windLeylines.windrings[0];
+      const ringRes = questSys.recordWindringPass(firstRing, !firstRing.passed);
+      firstRing.passed = true;
 
       const cargoOk = questSys.pickupCargo('cargo_flour');
       playerCtrl.state.carryingCargo = cargoOk;
@@ -390,20 +408,21 @@ export function bootGame() {
       const timeAfter = atmo.cycleTimePreset().label;
       const weatherAfter = atmo.cycleWeather().label;
 
-      // Relight remaining beacons to verify win state triggers cleanly
       for (const ws of questSys.waystones) {
         if (!ws.activated) relightBeaconById(ws.id);
       }
       hud.renderVictoryOverlay(questSys);
 
       return {
-        shardCollected: shardRes.count,
+        shardCollected: shardRes ? shardRes.count : questSys.getSummaryCounts().shardsFound,
+        windringPassed: ringRes.count,
         cargoPicked: cargoOk,
         cargoDelivered: deliverRes.delivered,
         elixirBrewed: brewOk,
         timeAfter,
         weatherAfter,
         beaconsLit: questSys.getSummaryCounts().beaconsLit,
+        activeLeylines: windLeylines.leylines.filter((l) => l.active).length,
         victoryReached: questSys.isVictoryReached(),
         victoryModalVisible: hud.isVictoryOpen(),
         worldCounts: WORLD_COUNTS,
@@ -434,9 +453,10 @@ export function bootGame() {
     // Automatic walk-through pickup for Chart-Shards & Landmark discovery on approach
     if (started && !shotPreset) {
       for (const sh of entities.shardNodes) {
-        if (!sh.collected && Math.hypot(sh.x - ps.x, sh.z - ps.z) < 3.4) {
+        if (!sh.collected && Math.hypot(sh.x - ps.x, sh.z - ps.z) < 3.6) {
           entities.markShardCollected(sh);
           questSys.collectChartShard(sh.id);
+          windLeylines.spawnBurst(sh.x, sh.y + 1.5, sh.z, 0xffe478);
           audio.playShard();
         }
       }
@@ -464,6 +484,10 @@ export function bootGame() {
     atmo.update(shotPreset ? 0 : dt, elapsed, focus);
     landmarks.update(shotPreset ? 0 : dt, elapsed, atmo.getLampGlow());
     props.update(shotPreset ? 0 : dt, elapsed, focus, biome.id);
+    windLeylines.update(shotPreset ? 0 : dt, elapsed, shotPreset ? null : ps, (ring, firstPass) => {
+      questSys.recordWindringPass(ring, firstPass);
+      audio.playWindring();
+    });
     entities.update(shotPreset ? 0 : dt, elapsed, ps, questSys, (dmg, fx, fz) => {
       if (playerCtrl.applyDamage(dmg, fx, fz)) {
         questSys.pushNotice(`Struck by guardian (-${dmg} HP)! Press [Q] to heal`, 'amber');
@@ -474,7 +498,7 @@ export function bootGame() {
     questSys.updateNotices(shotPreset ? 0 : dt);
     audio.update(dt, ps, biome.id);
 
-    const nearest = started && !modalOpen ? findNearestInteractable() : null;
+    const nearest = started && !modalOpen && !shotPreset ? findNearestInteractable() : null;
     hud.update(shotPreset ? 0 : dt, {
       playerState: ps,
       questSys,

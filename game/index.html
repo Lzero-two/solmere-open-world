@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Solmere: Horizon of Five Realms — 5 Biomes, 12 Monuments, 8 Roads, 5 Beacons, 24 Chart-Shards &amp; 6 Cargoes</title>
+  <title>Solmere: Sunwind Realms — Relight 5 Leyline Beacons, Glide 12 Windrings &amp; Explore 5 Biomes</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
   {
@@ -16,19 +16,19 @@
 <body>
   <canvas id="game-canvas" aria-label="Solmere Open World 3D Viewport"></canvas>
 
-  <!-- Lightweight Top Compass & Active Objective Banner -->
+  <!-- Lightweight Celestial Top Compass & Active Objective Banner -->
   <header id="compass-hud">
     <div id="compass-track">
       <div id="compass-markers"></div>
       <div id="compass-center-notch"></div>
     </div>
     <div id="compass-meta">
-      <span id="compass-objective">★ Relight Lumen Spire Beacon · 180m</span>
-      <span id="time-weather-pill">14:48 · Sunlit Afternoon · Clear Skies</span>
+      <span id="compass-objective">★ Grab First Chart-Shard Ahead · 11m</span>
+      <button id="time-weather-pill" type="button" title="Click or press [T] to shift sky · [G] for weather">16:54 · Golden Horizon</button>
     </div>
   </header>
 
-  <!-- Compact Translucent Top-Left Explorer & Progress HUD -->
+  <!-- Compact Gilded Cartographer Top-Left HUD -->
   <aside id="left-hud">
     <section id="vitals-card" class="glass-card">
       <div class="brand-row">
@@ -46,15 +46,18 @@
         <span id="stamina-text" class="stat-val">100</span>
       </div>
       <div class="scope-grid">
-        <span class="res-pill"><strong>Beacons</strong> <em id="shrine-count">1/5</em></span>
-        <span class="res-pill"><strong>Shards</strong> <em id="shard-count">0/24</em></span>
-        <span class="res-pill"><strong>Cargoes</strong> <em id="cargo-count">0/6</em></span>
-        <span class="res-pill"><strong>Gold</strong> <em id="gold-value">65</em></span>
+        <span class="res-pill" id="pill-beacons"><strong>Beacons</strong> <em id="shrine-count">1/5</em></span>
+        <span class="res-pill" id="pill-shards"><strong>Shards</strong> <em id="shard-count">0/24</em></span>
+        <span class="res-pill" id="pill-rings"><strong>Rings</strong> <em id="ring-count">0/12</em></span>
+        <span class="res-pill" id="pill-cargoes"><strong>Cargoes</strong> <em id="cargo-count">0/6</em></span>
       </div>
     </section>
 
     <section id="quest-card" class="glass-card">
-      <div class="card-heading">EXPEDITION LOG · <span id="landmark-count">2/12</span> MONUMENTS</div>
+      <div class="card-heading">
+        <span>EXPEDITION · <span id="landmark-count">2/12</span> MONUMENTS</span>
+        <span class="gold-chip"><em id="gold-value">65</em>G</span>
+      </div>
       <div id="quest-list"></div>
       <div id="active-cargo-pill" class="cargo-banner hidden"></div>
     </section>
@@ -62,10 +65,10 @@
     <div id="toast-stack" aria-live="polite"></div>
   </aside>
 
-  <!-- Sleek Top-Right Synchronized Topographic Minimap & Region Readout -->
+  <!-- Sleek Top-Right 1:1 Synchronized Topographic Minimap & Region Readout -->
   <aside id="right-hud">
     <div id="minimap-wrap" title="Click or press M to open 1:1 World Atlas">
-      <canvas id="minimap-canvas" width="152" height="152"></canvas>
+      <canvas id="minimap-canvas" width="154" height="154"></canvas>
       <div class="minimap-hint">1:1 ATLAS [M]</div>
     </div>
     <div id="region-pill" class="glass-card">
@@ -81,8 +84,8 @@
   </div>
 
   <div id="milestone-banner" class="hidden">
-    <div id="milestone-title">BEACON RELIT</div>
-    <div id="milestone-sub">Lumen Spire Beacon (2/5) · Fast Travel Unlocked</div>
+    <div id="milestone-title">LEYLINE AWAKENED</div>
+    <div id="milestone-sub">Lumen Spire Beacon (2/5) · Sky-Arc &amp; Fast Travel Unlocked</div>
   </div>
 
   <!-- Contextual Interaction Prompt -->
@@ -101,25 +104,25 @@
     <div class="dlg-footer">Press [E] or click ✕ to continue exploring</div>
   </section>
 
-  <!-- Synchronized 1:1 Archipelago World Atlas & Fast-Travel Drawer -->
+  <!-- High-Clarity 1:1 Archipelago World Atlas & Leyline Chart Drawer -->
   <section id="atlas-drawer" class="glass-card hidden">
     <div class="drawer-head">
       <div>
-        <div class="drawer-title">1:1 WORLD ATLAS · FIVE REALMS OF SOLMERE</div>
-        <div id="atlas-stats-line" class="drawer-sub">5 Realms · 12 Monuments · 8 Roads · 4 Viaducts · 5 Beacons · 24 Shards · 6 Cargoes</div>
+        <div class="drawer-title">1:1 WORLD ATLAS · FIVE REALMS</div>
+        <div id="atlas-stats-line" class="drawer-sub">12 Monuments · 8 Roads · 4 Viaducts · 12 Windrings · 24 Shards</div>
       </div>
       <button id="atlas-close" type="button" class="icon-close">✕</button>
     </div>
     <div class="atlas-canvas-frame">
-      <canvas id="atlas-canvas" width="440" height="440"></canvas>
+      <canvas id="atlas-canvas" width="520" height="520"></canvas>
     </div>
     <div class="atlas-legend">
-      <span><i class="lg-dot" style="background:#54f0ff"></i>Lit Beacon</span>
+      <span><i class="lg-dot" style="background:#56ecff"></i>Lit Leyline</span>
       <span><i class="lg-dot" style="background:#ffb84d"></i>Unlit Beacon</span>
-      <span><i class="lg-dot" style="background:#ffe780"></i>Chart-Shard</span>
-      <span><i class="lg-dot" style="background:#ffebba"></i>Roads &amp; Bridges</span>
+      <span><i class="lg-dot" style="background:#74ffb8"></i>Windring</span>
+      <span><i class="lg-dot" style="background:#ffebba"></i>Roads &amp; Viaducts</span>
     </div>
-    <div id="atlas-waystone-list" class="ws-grid"></div>
+    <div id="atlas-waystone-list" class="ws-row"></div>
   </section>
 
   <!-- Inventory, Cargo Ledger & Alchemy Panel -->
@@ -141,44 +144,34 @@
   <!-- Five-Beacon Restored Victory Ceremony Modal -->
   <div id="victory-modal" class="hidden">
     <div class="victory-card">
-      <div class="title-crest">☼ HORIZON REBORN · ALL FIVE BEACONS RELIT</div>
+      <div class="title-crest">☼ HORIZON REBORN · ALL FIVE SKY-LEYLINES LINKED</div>
       <h2>SOLMERE RESTORED</h2>
       <p class="title-desc">
-        The five Sundial Beacons shine across Hearthwind Coast, Verdant Weald, Mirrormere Basin,
-        Cindersteppe Ruins, and Frostcrown Citadel. The ancient Astrolabe turns once more!
+        All five Sundial Beacons blaze across Hearthwind Coast, Verdant Weald, Mirrormere Basin,
+        Cindersteppe Ruins, and Frostcrown Citadel. Golden sky-leylines crown the turning Astrolabe!
       </p>
       <div id="victory-stats" class="victory-stats"></div>
       <button id="btn-victory-continue" type="button" class="gold-btn start-btn">Continue Exploring Solmere</button>
     </div>
   </div>
 
-  <!-- Slim Translucent Bottom Action Dock -->
+  <!-- Minimal Diegetic Control Hint Pill (zero debug/demo buttons!) -->
   <footer id="bottom-dock">
-    <span class="dock-keys"><b>WASD</b> Move · <b>Space</b> Jump/Glide · <b>V</b> Skiff · <b>E</b> Interact · <b>Click/F</b> Blade</span>
-    <div class="dock-buttons">
-      <button id="btn-skiff" type="button" class="dock-btn accent">Skiff [V]</button>
-      <button id="btn-atlas" type="button" class="dock-btn">Atlas [M]</button>
-      <button id="btn-inv" type="button" class="dock-btn">Bag [I]</button>
-      <button id="btn-time" type="button" class="dock-btn">Sky [T]</button>
-      <button id="btn-weather" type="button" class="dock-btn">Weather [G]</button>
-      <button id="btn-audio" type="button" class="dock-btn">Audio: On</button>
-    </div>
+    <span class="dock-keys"><b>WASD</b> Move · <b>Space</b> Jump/Glide · <b>V</b> Skiff · <b>E</b> Interact · <b>M</b> Atlas · <b>I</b> Bag</span>
   </footer>
 
-  <!-- Crisp Opening Title Overlay -->
+  <!-- Panoramic Unobstructed Opening Poster Overlay -->
   <div id="title-screen">
-    <div class="title-card">
-      <div class="title-crest">☼ 5 REALMS · 12 MONUMENTS · 8 ROADS · 4 VIADUCTS · 5 BEACONS · 24 SHARDS · 6 CARGOES</div>
+    <div class="title-banner">
+      <div class="title-crest">☼ SUNWIND ARCHIPELAGO · FIVE REALMS OF SOLMERE</div>
       <h1>SOLMERE</h1>
-      <p class="title-sub">Horizon of Five Realms</p>
-      <p class="title-desc">
-        Traverse sunlit coastal terraces, emerald forest ruins, turquoise inland seas, terraced red-rock mesas,
-        and aurora-lit alpine peaks on foot, by Sunwing Glider, or aboard your hydro-skimming Zephyr Skiff.
-        Deliver trade cargoes, gather 24 Chart-Shards, and relight all 5 Sundial Beacons.
-      </p>
-      <button id="btn-start-game" type="button" class="gold-btn start-btn">Begin Expedition</button>
+      <p class="title-sub">Glide Sky-Current Windrings · Sail Mirrormere · Awaken Five Leyline Beacons</p>
+      <div class="title-actions">
+        <button id="btn-start-game" type="button" class="gold-btn start-btn">Begin Expedition</button>
+        <span class="title-hint">Press any movement key or click to explore immediately</span>
+      </div>
       <div class="title-controls">
-        WASD Move · Mouse Drag Orbit · Shift Sprint/Turbo · Space Jump/Glide · V Zephyr Skiff · E Interact · M 1:1 Atlas
+        WASD Move · Drag Orbit · Space Jump/Glide · V Skiff · E Interact · M Atlas · T/G Sky
       </div>
     </div>
   </div>

@@ -2,35 +2,33 @@
 
 [![make.fun · best-open-world-game-20261224-0000](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/Lzero-two/solmere-open-world/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
-[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/Lzero-two/solmere-open-world/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/Lzero-two/solmere-open-world/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000)
 
-**Solmere: Horizon of Five Realms** is an original offline 3D open-world exploration game built as plain static ES modules (powered by vendored Three.js r170 and real-time procedural WebAudio synthesis, zero build step, zero network requests).
+**Solmere: Sunwind Realms** is an original offline 3D open-world adventure game built as clean static ES modules with vendored Three.js r170 and real-time procedural WebAudio synthesis—zero build step, zero network requests, instant launch in desktop Chrome or Edge.
 
-## World Scope & Verified Systems
+## Signature Open-World Systems (All Verified Live)
 
-- **5 Interconnected Biomes**: **Hearthwind Coast**, **Verdant Weald**, **Mirrormere Basin**, **Cindersteppe Ruins**, and **Frostcrown Peaks** across an organic archipelago with coastal bays and outer sea islets.
-- **12 Named Landmarks & Monuments**: Hearthwind Mill, Suncrest Harbor Pier, Overlook Watchtower, Lumen Spire Lighthouse, Whispering Cataract Waterfall, Elder Canopy Sanctuary, Mossgate Stone Arch, Redrock Natural Arch, Solar Obelisk Plaza, Oasis Caravan Post, Frostgate Outpost, and Astrolabe Citadel.
-- **8 Connected Sunroad Routes & 4 Stone Viaduct Causeways**: Full five-realm overland road circuit linked across water and ravines by Hearthwind Viaduct, Sunarch Viaduct, Starbridge Causeway, and Mossgate Stone Bridge.
-- **5 Sundial Beacons & Win State**: Relight all 5 realm beacons to unlock fast travel across the archipelago and trigger the **Solmere Restored** summit radiance & victory ceremony.
-- **24 Collectible Chart-Shards**: Luminous gilded compass shards scattered along monuments, roads, and viaducts with live HUD counter, milestone rewards, and 1:1 Atlas markers.
-- **6 Cross-Realm Cargo Deliveries**: Accept and haul physical trade cargoes (rendered on the skiff's cargo deck) between village, harbor, lighthouse, forest, canyon, and alpine posts for gold and skiff turbine upgrades.
-- **On-Foot, Sunwing Glider & Hydro-Skimming Zephyr Skiff**: Sprint, jump, deploy the **Sunwing Glider** mid-air, or summon the sun-crested **Zephyr Skiff** (`[V]`) to skim roads and carve V-foam wakes across Mirrormere.
-- **6 Village & Outpost NPCs, Wildlife, Combat & Alchemy**: Converse with chroniclers, quartermasters, and cartographers; encounter Moss Stags, soaring seabirds, and 6 patrolling guardian constructs; open 8 hidden treasure chests; brew Sunleaf Elixirs from gathered herbs.
-- **1:1 Synchronized Archipelago Atlas & Dynamic Atmosphere**: Topographic relief minimap and interactive full **World Atlas** baked strictly 1:1 from `sampleTerrainHeight`, plus 4 time-of-day palettes (including Aurora Twilight) and 3 dynamic weather modes.
+- **Awaken 5 Leyline Beacons & Sky-Arcs**: Relight Sundial Beacons across all five realms to weave flowing golden sky-leylines directly into **Astrolabe Citadel**, unlock fast travel, and trigger the **Solmere Restored** summit victory ceremony.
+- **12 Sky-Current Windrings & Thermal Updrafts**: Choose high-altitude glide lanes, floating sea slipstream gates, or stone viaducts—flying or hydro-skimming through Windrings refills stamina, surges speed, and fires sound-free burst VFX.
+- **5 Interconnected Fjord Biomes & 12 Named Monuments**: Explore **Hearthwind Coast**, **Verdant Weald**, **Mirrormere Basin**, **Cindersteppe Ruins**, and **Frostcrown Peaks** linked by **8 Sunroad routes** and **4 stone viaducts** across Hearthwind Mill, Suncrest Harbor Pier, Overlook Watchtower, Lumen Spire Lighthouse, Whispering Cataract, Elder Canopy Sanctuary, Mossgate Stone Arch, Redrock Natural Arch, Solar Obelisk Plaza, Oasis Caravan Post, Frostgate Outpost, and Astrolabe Citadel.
+- **Immediate 1-Minute Playability**: Launch directly onto the sunlit Overlook stone trail with the first luminous **Chart-Shard** 10m ahead (`WASD` starts movement immediately), triggering burst particles, counter flash, and live compass guidance toward the first Windring and Beacon.
+- **On-Foot, Sunwing Glider & Hydro-Skimming Zephyr Skiff**: Sprint, leap into **Sunwing Glider** flight (`Space` mid-air), or summon the sun-sail **Zephyr Skiff** (`V`) to skim roads and carve misty V-wakes across Mirrormere.
+- **24 Chart-Shards, 6 Cross-Realm Cargoes, Living Wildlife & Combat**: Collect 24 gilded Chart-Shards, haul 6 visible deck-mounted trade cargoes for gold and turbine upgrades, talk with 6 animated village/outpost NPCs, spot grazing Moss Stags and soaring dark-tipped seabirds, battle 6 patrolling Constructs, open 8 hidden chests, and brew Sunleaf Elixirs.
+- **1:1 Synchronized Archipelago Atlas & Living Atmosphere**: High-clarity circular minimap and flush-docked **1:1 World Atlas** baked strictly from `sampleTerrainHeight` with real-time glowing leyline arcs, Windrings, roads, and fast-travel chips—paired with flowing golden-hour scattering skies, animated shader meadow grass, drifting pollen/fireflies, 4 time-of-day palettes, and 3 dynamic weather modes.
 
 ## Controls
 
-- **Movement & Camera**: `WASD` / Arrow keys move, `Shift` sprint or Skiff turbo boost, `Space` jump (press mid-air to deploy Sunwing Glider), drag left/right mouse to orbit camera, scroll wheel to zoom.
-- **Exploration, Cargo & Combat**: `V` summon/dismount Zephyr Skiff, `E` interact (relight Beacons, accept/deliver Cargoes, collect Chart-Shards, speak with NPCs, open chests, gather herbs), Left-click or `F` prism blade slash, `Q` drink Sunleaf Elixir.
-- **Atlas & Atmosphere**: `M` toggle 1:1 World Atlas (click terrain to pin route, click lit Beacons to fast-travel), `I` / `Tab` open Satchel & Alchemy, `T` cycle time of day (Golden Morning / Sunlit Afternoon / Aurora Twilight / Starlight Aurora), `G` cycle weather.
+- **Move & Camera**: `WASD` or Arrow keys move (auto-starts from title), `Shift` sprint / Skiff turbo, `Space` jump & mid-air **Sunwing Glider**, drag mouse to orbit, scroll wheel to zoom.
+- **Traverse, Interact & Combat**: `V` summon/dismount **Zephyr Skiff**, `E` interact (awaken Beacons, pick up/deliver Cargoes, speak with NPCs, open chests, gather herbs), Left-click or `F` prism blade slash, `Q` drink Sunleaf Elixir.
+- **Atlas & Atmosphere**: `M` (or click minimap) toggle **1:1 World Atlas** (click terrain to pin route, click lit Beacons to fast travel), `I` / `Tab` Satchel & Alchemy, `T` (or click top sky readout) shift time of day, `G` cycle weather.
 
-## Run it
+## Run Locally
 
 ```sh
 node serve.ts
 ```
 
-Open `http://127.0.0.1:8080` in desktop Chrome or Edge (100% static files, zero network requests).
+Open `http://127.0.0.1:8080` in desktop Chrome or Edge.
 
 To build the deterministic submission dossier locally:
 

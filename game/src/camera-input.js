@@ -1,5 +1,5 @@
-// Keyboard & mouse controller, horizon-framing third-person camera rig,
-// and glowing 3D golden Wayfinder route markers leading toward active objectives.
+// Keyboard & mouse controller (instant play on any movement key), horizon-framing
+// third-person camera rig, and glowing 3D golden Wayfinder route markers.
 
 import * as THREE from 'three';
 import { clamp, lerp } from './noise-math.js';
@@ -13,15 +13,15 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
   let lastMouseY = 0;
   let dragDistance = 0;
 
-  // Camera spherical orbit tuned to frame character + road + distant horizon landmarks
+  // Opening orbit tuned to keep full Explorer head-to-boot cleanly above title banner with clear horizon sightline
   const camState = {
-    yaw: -0.62,
-    pitch: 0.26,
-    distance: 13.5,
-    targetDistance: 13.5,
-    lookAhead: 12.0,
-    lookHeight: 3.1,
-    manualOverride: null, // Used cleanly by deterministic shot framing when active
+    yaw: -0.78,
+    pitch: 0.14,
+    distance: 10.6,
+    targetDistance: 11.4,
+    lookAhead: 15.0,
+    lookHeight: 1.5,
+    manualOverride: null,
   };
 
   const smoothPos = new THREE.Vector3();
@@ -31,11 +31,11 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
   // Delicate glowing Wayfinder motes guiding the player along their active route
   const trailDots = [];
   const trailGroup = new THREE.Group();
-  const trailGeo = new THREE.SphereGeometry(0.16, 10, 8);
+  const trailGeo = new THREE.SphereGeometry(0.18, 10, 8);
   const trailMat = new THREE.MeshBasicMaterial({
     color: 0xffe994,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.58,
   });
   for (let i = 0; i < 8; i += 1) {
     const m = new THREE.Mesh(trailGeo, trailMat);
@@ -45,10 +45,18 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
   scene.add(trailGroup);
   let trailEnabled = true;
 
+  const START_TRIGGER_KEYS = new Set([
+    'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    'Space', 'Enter', 'KeyV', 'KeyE',
+  ]);
+
   window.addEventListener('keydown', (e) => {
     const code = e.code;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
       e.preventDefault();
+    }
+    if (START_TRIGGER_KEYS.has(code) && actions.onAutoStart) {
+      actions.onAutoStart();
     }
     if (!keys.has(code)) {
       if (code === 'Space') jumpQueued = true;
@@ -121,8 +129,6 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
     const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
     const jumpPressed = jumpQueued;
     jumpQueued = false;
-
-    // Gentle keyboard camera turn with Q/E avoided; Arrow keys already steer movement cleanly
     return { forward, right, sprint, jumpPressed };
   }
 
@@ -134,7 +140,7 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
     const dx = objective.x - playerState.x;
     const dz = objective.z - playerState.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 10) {
+    if (dist < 6) {
       trailGroup.visible = false;
       return;
     }
@@ -142,7 +148,7 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
     const dirX = dx / dist;
     const dirZ = dz / dist;
     for (let i = 0; i < trailDots.length; i += 1) {
-      const stepDist = Math.min(dist - 3, 6 + i * 5.2 + ((elapsed * 4.5) % 5.2));
+      const stepDist = Math.min(dist - 2, 4.5 + i * 4.8 + ((elapsed * 4.5) % 4.8));
       const tx = playerState.x + dirX * stepDist;
       const tz = playerState.z + dirZ * stepDist;
       const surf = sampleWalkableHeight(tx, tz);
@@ -165,8 +171,10 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
     }
 
     const desiredDist = playerState.inVehicle
-      ? camState.targetDistance + 3.2 + (playerState.boostActive ? 1.8 : 0)
-      : camState.targetDistance;
+      ? camState.targetDistance + 2.8 + (playerState.boostActive ? 1.8 : 0)
+      : playerState.gliding
+        ? camState.targetDistance + 1.6
+        : camState.targetDistance;
     camState.distance = lerp(camState.distance, desiredDist, instant ? 1 : clamp(dt * 6, 0, 1));
 
     const horiz = Math.cos(camState.pitch) * camState.distance;
@@ -177,7 +185,6 @@ export function createCameraAndInput(camera, domElement, scene, actions) {
     const groundAtCam = sampleWalkableHeight(camX, camZ).y;
     const desiredCamY = Math.max(groundAtCam + 2.2, playerState.y + 2.4 + vert);
 
-    // Frame forward horizon so distant landmarks rise majestically above the explorer
     const fwdX = -Math.sin(camState.yaw);
     const fwdZ = -Math.cos(camState.yaw);
     const lookX = playerState.x + fwdX * camState.lookAhead;

@@ -1,6 +1,6 @@
-// HUD presentation controller: translucent vitals, countable scope badges (Beacons,
-// Chart-Shards, Cargoes, Landmarks), compass, NPC dialogue, 1:1 Atlas drawer,
-// milestone celebration banner, and 5-Beacon Victory Ceremony modal.
+// HUD presentation controller: gilded translucent explorer vitals, animated counter feedback
+// (Beacons, Chart-Shards, Windrings, Cargoes, Monuments), celestial compass, clickable
+// time-of-day shift, compact NPC dialogue, high-clarity 1:1 Atlas drawer & Victory ceremony.
 
 import { ITEM_CATALOG, LANDMARKS } from './config.js';
 import { wrapAngle } from './noise-math.js';
@@ -19,8 +19,13 @@ export function createHudController(handlers) {
     goldValue: document.getElementById('gold-value'),
     shrineCount: document.getElementById('shrine-count'),
     shardCount: document.getElementById('shard-count'),
+    ringCount: document.getElementById('ring-count'),
     cargoCount: document.getElementById('cargo-count'),
     landmarkCount: document.getElementById('landmark-count'),
+    pillBeacons: document.getElementById('pill-beacons'),
+    pillShards: document.getElementById('pill-shards'),
+    pillRings: document.getElementById('pill-rings'),
+    pillCargoes: document.getElementById('pill-cargoes'),
     elixirCount: document.getElementById('elixir-count'),
     activeCargoPill: document.getElementById('active-cargo-pill'),
     modeBadge: document.getElementById('mode-badge'),
@@ -53,12 +58,6 @@ export function createHudController(handlers) {
     victoryModal: document.getElementById('victory-modal'),
     victoryStats: document.getElementById('victory-stats'),
     victoryContinue: document.getElementById('btn-victory-continue'),
-    btnSkiff: document.getElementById('btn-skiff'),
-    btnAtlas: document.getElementById('btn-atlas'),
-    btnInv: document.getElementById('btn-inv'),
-    btnTime: document.getElementById('btn-time'),
-    btnWeather: document.getElementById('btn-weather'),
-    btnAudio: document.getElementById('btn-audio'),
     minimapWrap: document.getElementById('minimap-wrap'),
     bottomDock: document.getElementById('bottom-dock'),
   };
@@ -67,6 +66,19 @@ export function createHudController(handlers) {
   let invOpen = false;
   let dialogueOpen = false;
   let regionBannerTimer = 0;
+  let hideDockMode = false;
+
+  document.body.classList.add('title-active');
+
+  const prevCounts = { beacons: 1, shards: 0, rings: 0, cargoes: 0 };
+
+  function flashPill(pillEl) {
+    if (!pillEl) return;
+    pillEl.classList.remove('pop-flash');
+    void pillEl.offsetWidth;
+    pillEl.classList.add('pop-flash');
+    setTimeout(() => pillEl.classList.remove('pop-flash'), 420);
+  }
 
   el.startBtn.addEventListener('click', () => {
     hideTitle();
@@ -80,19 +92,17 @@ export function createHudController(handlers) {
     el.victoryModal.classList.add('hidden');
     if (handlers.onDismissVictory) handlers.onDismissVictory();
   });
-  el.btnSkiff.addEventListener('click', () => handlers.onToggleVehicle());
-  el.btnAtlas.addEventListener('click', () => setAtlasOpen(!atlasOpen));
   el.minimapWrap.addEventListener('click', () => setAtlasOpen(!atlasOpen));
-  el.btnInv.addEventListener('click', () => setInventoryOpen(!invOpen));
-  el.btnTime.addEventListener('click', () => handlers.onCycleTime());
-  el.btnWeather.addEventListener('click', () => handlers.onCycleWeather());
-  el.btnAudio.addEventListener('click', () => {
-    const muted = handlers.onToggleMute();
-    el.btnAudio.textContent = muted ? 'Audio: Off' : 'Audio: On';
-  });
+  el.timeWeather.addEventListener('click', () => handlers.onCycleTime());
 
   function hideTitle() {
     el.titleScreen.classList.add('hidden');
+    document.body.classList.remove('title-active');
+  }
+
+  function setDockVisible(visible) {
+    hideDockMode = !visible;
+    el.bottomDock.classList.toggle('hidden', hideDockMode || atlasOpen || dialogueOpen);
   }
 
   function showRegionBanner(name, subtitle) {
@@ -114,17 +124,16 @@ export function createHudController(handlers) {
   function closeDialogue() {
     dialogueOpen = false;
     el.dialogueBox.classList.add('hidden');
-    if (!atlasOpen) el.bottomDock.classList.remove('hidden');
+    if (!atlasOpen && !hideDockMode) el.bottomDock.classList.remove('hidden');
   }
 
   function setAtlasOpen(open) {
     atlasOpen = Boolean(open);
     el.atlasDrawer.classList.toggle('hidden', !atlasOpen);
-    // Keep 3D vista completely unobstructed on the left while browsing the 1:1 Atlas
     el.leftHud.classList.toggle('hidden', atlasOpen);
     el.rightHud.classList.toggle('hidden', atlasOpen);
     el.compassHud.classList.toggle('hidden', atlasOpen);
-    el.bottomDock.classList.toggle('hidden', atlasOpen || dialogueOpen);
+    el.bottomDock.classList.toggle('hidden', atlasOpen || dialogueOpen || hideDockMode);
     if (atlasOpen) setInventoryOpen(false);
   }
 
@@ -136,11 +145,19 @@ export function createHudController(handlers) {
 
   function renderWaystoneButtons(questSys) {
     el.atlasWaystones.innerHTML = '';
+    const shortNames = {
+      shrine_hearthwind: 'Hearthwind',
+      shrine_lumen: 'Lumen Spire',
+      shrine_verdant: 'Canopy',
+      shrine_cinder: 'Obelisk',
+      shrine_frost: 'Citadel',
+    };
     for (const ws of questSys.waystones) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `ws-btn ${ws.activated ? 'active' : 'locked'}`;
-      btn.innerHTML = `<span class="ws-dot"></span><span class="ws-name">${ws.name}</span><span class="ws-tag">${ws.activated ? 'Travel' : 'Pin'}</span>`;
+      btn.className = `ws-chip ${ws.activated ? 'active' : 'locked'}`;
+      btn.title = ws.activated ? `Fast travel to ${ws.name}` : `Pin route to ${ws.name}`;
+      btn.innerHTML = `<span class="ws-dot"></span><span>${shortNames[ws.id] || ws.name}</span>`;
       btn.addEventListener('click', () => {
         if (ws.activated) {
           handlers.onFastTravel(ws);
@@ -182,11 +199,11 @@ export function createHudController(handlers) {
   function renderVictoryOverlay(questSys) {
     const s = questSys.getSummaryCounts();
     el.victoryStats.innerHTML = `
-      <div class="v-stat"><strong>${s.beaconsLit}/${s.beaconsTotal}</strong><span>Beacons Lit</span></div>
+      <div class="v-stat"><strong>${s.beaconsLit}/${s.beaconsTotal}</strong><span>Leylines Lit</span></div>
       <div class="v-stat"><strong>${s.shardsFound}/${s.shardsTotal}</strong><span>Chart-Shards</span></div>
+      <div class="v-stat"><strong>${s.windringsPassed}/${s.windringsTotal}</strong><span>Windrings</span></div>
       <div class="v-stat"><strong>${s.cargoesDone}/${s.cargoesTotal}</strong><span>Cargoes</span></div>
       <div class="v-stat"><strong>${s.landmarksFound}/${s.landmarksTotal}</strong><span>Monuments</span></div>
-      <div class="v-stat"><strong>${s.realmsFound}/5</strong><span>Realms</span></div>
       <div class="v-stat"><strong>${questSys.inventory.gold}G</strong><span>Expedition Gold</span></div>
     `;
     el.victoryModal.classList.remove('hidden');
@@ -239,16 +256,24 @@ export function createHudController(handlers) {
     el.stamFill.style.width = `${Math.round((playerState.stamina / playerState.maxStamina) * 100)}%`;
     el.stamText.textContent = `${Math.round(playerState.stamina)}`;
     el.goldValue.textContent = `${questSys.inventory.gold}`;
+
+    if (counts.beaconsLit !== prevCounts.beacons) { prevCounts.beacons = counts.beaconsLit; flashPill(el.pillBeacons); }
+    if (counts.shardsFound !== prevCounts.shards) { prevCounts.shards = counts.shardsFound; flashPill(el.pillShards); }
+    if (counts.windringsPassed !== prevCounts.rings) { prevCounts.rings = counts.windringsPassed; flashPill(el.pillRings); }
+    if (counts.cargoesDone !== prevCounts.cargoes) { prevCounts.cargoes = counts.cargoesDone; flashPill(el.pillCargoes); }
+
     el.shrineCount.textContent = `${counts.beaconsLit}/${counts.beaconsTotal}`;
     el.shardCount.textContent = `${counts.shardsFound}/${counts.shardsTotal}`;
+    el.ringCount.textContent = `${counts.windringsPassed}/${counts.windringsTotal}`;
     el.cargoCount.textContent = `${counts.cargoesDone}/${counts.cargoesTotal}`;
     el.landmarkCount.textContent = `${counts.landmarksFound}/${counts.landmarksTotal}`;
     el.elixirCount.textContent = `${questSys.inventory.items.sunleaf_elixir}`;
 
+    const isGlide = !playerState.inVehicle && (playerState.gliding || playerState.heroPose === 'glide');
     el.modeBadge.textContent = playerState.inVehicle
       ? (playerState.skiff.overWater ? 'SKIFF · HYDRO' : 'ZEPHYR SKIFF')
-      : (playerState.gliding ? 'SUNWING GLIDE' : 'ON FOOT');
-    el.modeBadge.className = `mode-badge ${playerState.inVehicle ? 'skiff' : 'foot'}`;
+      : (isGlide ? 'SUNWING GLIDE' : 'ON FOOT');
+    el.modeBadge.className = `mode-badge ${playerState.inVehicle ? 'skiff' : isGlide ? 'glide' : 'foot'}`;
 
     el.regionName.textContent = biome.name;
     el.regionSub.textContent = biome.subtitle;
@@ -256,7 +281,6 @@ export function createHudController(handlers) {
 
     updateCompass(cameraYaw, playerState, objective);
 
-    // Compact top-3 core countable expeditions keep left HUD sleek & uncluttered
     let qHtml = '';
     const displayQuests = questSys.quests.slice(0, 3);
     for (const q of displayQuests) {
@@ -275,7 +299,7 @@ export function createHudController(handlers) {
     const activeCargo = questSys.getActiveCargo();
     if (activeCargo) {
       const cd = Math.round(Math.hypot(activeCargo.toX - playerState.x, activeCargo.toZ - playerState.z));
-      el.activeCargoPill.textContent = `📦 ${activeCargo.cargoLabel} → ${activeCargo.toName} (${cd}m)`;
+      el.activeCargoPill.textContent = `Cargo: ${activeCargo.cargoLabel} → ${activeCargo.toName} (${cd}m)`;
       el.activeCargoPill.classList.remove('hidden');
     } else {
       el.activeCargoPill.classList.add('hidden');
@@ -322,6 +346,7 @@ export function createHudController(handlers) {
 
   return {
     hideTitle,
+    setDockVisible,
     showRegionBanner,
     openDialogue,
     closeDialogue,

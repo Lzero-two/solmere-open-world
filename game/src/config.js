@@ -1,12 +1,12 @@
-// Core world configuration for Solmere: Horizon of Five Realms (v2).
-// Defines 5 interconnected biomes, 12 named landmarks/monuments, 8 Sunroad routes,
-// 4 stone viaduct causeways, 5 Sundial Beacons, 24 collectible Chart-Shards,
-// 6 cross-realm Cargo Deliveries, 6 NPCs, 4 time-of-day palettes, and 3 weather modes.
+// Core world configuration for Solmere: Sunwind Realms (v3).
+// Defines 5 interconnected biomes across an organic fjord archipelago, 12 named monuments,
+// 8 Sunroad routes, 4 stone viaducts, 5 Leyline Sundial Beacons, 12 Sky-Current Windrings,
+// 24 collectible Chart-Shards, 6 cross-realm Cargo Deliveries, 6 NPCs, and 4 cinematic palettes.
 
 export const WORLD_SIZE = 680;
 export const WORLD_HALF = WORLD_SIZE * 0.5;
 export const WATER_LEVEL = 0.0;
-export const TERRAIN_SEGMENTS = 236;
+export const TERRAIN_SEGMENTS = 248;
 
 export const WORLD_COUNTS = {
   realms: 5,
@@ -14,6 +14,7 @@ export const WORLD_COUNTS = {
   roads: 8,
   viaducts: 4,
   beacons: 5,
+  windrings: 12,
   chartShards: 24,
   cargoes: 6,
   npcs: 6,
@@ -72,7 +73,7 @@ export const BIOMES = [
 export const FLAT_PADS = [
   { id: 'hearthwind_square', x: -136, z: 118, radius: 34, blend: 24, targetY: 8.5 },
   { id: 'hearthwind_dock', x: -84, z: 96, radius: 14, blend: 16, targetY: 1.8 },
-  { id: 'overlook_ridge', x: -158, z: 182, radius: 22, blend: 24, targetY: 27.5 },
+  { id: 'overlook_ridge', x: -158, z: 182, radius: 22, blend: 24, targetY: 28.0 },
   { id: 'lumen_isle', x: 8, z: 14, radius: 22, blend: 18, targetY: 5.5 },
   { id: 'elder_canopy', x: -152, z: -108, radius: 26, blend: 24, targetY: 15.0 },
   { id: 'mossgate_pad', x: -158, z: 12, radius: 14, blend: 15, targetY: 11.2 },
@@ -97,14 +98,12 @@ export const ROAD_NAMES = [
 ];
 
 export const ROAD_NETWORK = [
-  // 1. Overlook ridge down into Hearthwind Village square
   [
     [-158, 182],
     [-152, 160],
     [-144, 139],
     [-136, 118],
   ],
-  // 2. Hearthwind Village northeast to Harbor & Southwest Viaduct into Lumen Isle
   [
     [-136, 118],
     [-108, 102],
@@ -113,7 +112,6 @@ export const ROAD_NETWORK = [
     [-24, 34],
     [8, 14],
   ],
-  // 3. Lumen Isle east across Sunarch Viaduct to Cindersteppe Ruins
   [
     [8, 14],
     [42, 24],
@@ -122,13 +120,11 @@ export const ROAD_NETWORK = [
     [124, 62],
     [154, 82],
   ],
-  // 4. Cindersteppe spur south to Oasis Watchpost
   [
     [154, 82],
     [138, 108],
     [112, 128],
   ],
-  // 5. Hearthwind Village north along West Timber Road & Mossgate into Verdant Weald
   [
     [-136, 118],
     [-154, 68],
@@ -136,7 +132,6 @@ export const ROAD_NETWORK = [
     [-160, -48],
     [-152, -108],
   ],
-  // 6. Verdant Weald east to Frostgate Outpost & Alpine Switchback to Citadel
   [
     [-152, -108],
     [-102, -112],
@@ -148,14 +143,12 @@ export const ROAD_NETWORK = [
     [46, -168],
     [18, -178],
   ],
-  // 7. Lumen Isle north across Starbridge Causeway to Frostcrown Foothills
   [
     [8, 14],
     [10, -24],
     [12, -58],
     [14, -88],
   ],
-  // 8. East Highland Ring Road connecting Cindersteppe north to Frostcrown East Pass
   [
     [154, 82],
     [144, 24],
@@ -205,7 +198,7 @@ export const BRIDGES = [
   },
 ];
 
-// 5 Sundial Beacons (Waystone Shrines) — relight all 5 to restore Solmere and win.
+// 5 Leyline Sundial Beacons — relight all 5 to weave golden sky-leylines into the Astrolabe Citadel.
 export const WAYSTONES = [
   {
     id: 'shrine_hearthwind',
@@ -213,7 +206,7 @@ export const WAYSTONES = [
     biome: 'village',
     x: -117,
     z: 108,
-    color: 0xffc857,
+    color: 0xffcf5e,
     discovered: true,
     activated: true,
   },
@@ -223,7 +216,7 @@ export const WAYSTONES = [
     biome: 'lake',
     x: -4,
     z: 20,
-    color: 0x4de6ff,
+    color: 0x56ecff,
     discovered: true,
     activated: false,
   },
@@ -233,7 +226,7 @@ export const WAYSTONES = [
     biome: 'forest',
     x: -140,
     z: -98,
-    color: 0x6dff96,
+    color: 0x6dff9c,
     discovered: false,
     activated: false,
   },
@@ -243,7 +236,7 @@ export const WAYSTONES = [
     biome: 'canyon',
     x: 141,
     z: 78,
-    color: 0xff7b3b,
+    color: 0xff8c42,
     discovered: false,
     activated: false,
   },
@@ -253,10 +246,27 @@ export const WAYSTONES = [
     biome: 'peaks',
     x: 18,
     z: -162,
-    color: 0xffe27a,
+    color: 0xffe482,
     discovered: false,
     activated: false,
   },
+];
+
+// 12 interactive Sky-Current Windrings & Thermal Updrafts (boost Sunwing Glider & Zephyr Skiff).
+// Choosing windring shortcuts vs bridges or mountain roads rewards exploration & speed!
+export const WINDRINGS = [
+  { id: 'wr_01', name: 'Overlook Launch Gate', kind: 'glide', biome: 'village', x: -110, yOffset: 15.8, z: 134, yaw: 2.32, radius: 4.8, boost: 22 },
+  { id: 'wr_02', name: 'Millcliff Thermal', kind: 'updraft', biome: 'village', x: -94, yOffset: 9.0, z: 108, yaw: 2.15, radius: 4.8, boost: 20 },
+  { id: 'wr_03', name: 'Harbor Slipstream', kind: 'sea', biome: 'lake', x: -46, yOffset: 4.4, z: 68, yaw: 1.05, radius: 6.0, boost: 28 },
+  { id: 'wr_04', name: 'Cinder Channel Gate', kind: 'sea', biome: 'lake', x: 54, yOffset: 4.8, z: 48, yaw: 1.24, radius: 6.4, boost: 30 },
+  { id: 'wr_05', name: 'Sunarch Sea Gate', kind: 'sea', biome: 'lake', x: 84, yOffset: 5.2, z: 54, yaw: 1.18, radius: 6.2, boost: 28 },
+  { id: 'wr_06', name: 'Starbridge Tailrace', kind: 'sea', biome: 'lake', x: -12, yOffset: 4.5, z: -34, yaw: 0.15, radius: 5.8, boost: 26 },
+  { id: 'wr_07', name: 'Mossgate Canopy Ring', kind: 'glide', biome: 'forest', x: -158, yOffset: 11.0, z: -26, yaw: 3.1, radius: 5.2, boost: 24 },
+  { id: 'wr_08', name: 'Elder Bough Updraft', kind: 'updraft', biome: 'forest', x: -124, yOffset: 10.0, z: -104, yaw: 1.55, radius: 5.4, boost: 24 },
+  { id: 'wr_09', name: 'Redrock Arch Slipstream', kind: 'glide', biome: 'canyon', x: 124, yOffset: 11.5, z: 62, yaw: 1.02, radius: 5.6, boost: 26 },
+  { id: 'wr_10', name: 'Cinder Ridge Thermal', kind: 'updraft', biome: 'canyon', x: 132, yOffset: 9.5, z: -16, yaw: 2.95, radius: 5.4, boost: 24 },
+  { id: 'wr_11', name: 'Cataract Mist Updraft', kind: 'updraft', biome: 'peaks', x: -8, yOffset: 12.0, z: -102, yaw: 0.4, radius: 5.6, boost: 26 },
+  { id: 'wr_12', name: 'Astrolabe Crown Gate', kind: 'glide', biome: 'peaks', x: 42, yOffset: 12.0, z: -154, yaw: 2.6, radius: 5.4, boost: 26 },
 ];
 
 // 12 named landmarks & monuments across the five realms (discoverable on approach).
@@ -276,11 +286,12 @@ export const LANDMARKS = [
 ];
 
 // 24 collectible luminous Chart-Shards distributed across all 5 realms, roads, and monuments.
+// cs_01 sits directly ahead on the starting Overlook stone path (~11m from spawn) for instant feedback!
 export const CHART_SHARDS = [
-  { id: 'cs_01', name: 'Overlook Way Shard', biome: 'village', x: -141.5, z: 144.0 },
+  { id: 'cs_01', name: 'Overlook Steps Shard', biome: 'village', x: -146.5, z: 164.0 },
   { id: 'cs_02', name: 'Windmill Terrace Shard', biome: 'village', x: -155.0, z: 122.0 },
   { id: 'cs_03', name: 'Harbor Pier Shard', biome: 'village', x: -92.0, z: 98.0 },
-  { id: 'cs_04', name: 'Coast Bluff Shard', biome: 'village', x: -112.0, z: 142.0 },
+  { id: 'cs_04', name: 'Coast Bluff Shard', biome: 'village', x: -131.0, z: 136.0 },
   { id: 'cs_05', name: 'Timber Gate Shard', biome: 'village', x: -148.0, z: 76.0 },
   { id: 'cs_06', name: 'Viaduct Crest Shard', biome: 'lake', x: -44.0, z: 52.5 },
   { id: 'cs_07', name: 'Lumen Shore Shard', biome: 'lake', x: 16.0, z: 22.0 },
@@ -387,11 +398,11 @@ export const NPC_DEFS = [
     x: -132.4,
     z: 114.8,
     facing: 0.4,
-    cloakColor: 0x2c5c8f,
-    tunicColor: 0xe6d8b5,
+    cloakColor: 0x265282,
+    tunicColor: 0xeadcc0,
     greeting:
-      'Welcome, Wayfarer! Five Sundial Beacons bind Solmere—rekindle the four dimmed beacons across Mirrormere, the Weald, Cindersteppe, and Frostcrown Citadel to restore the horizon!',
-    questId: 'main_shrines',
+      'Welcome, Wayfarer! Relight the 4 dimmed Sundial Beacons to weave golden sky-leylines into Frostcrown Citadel—leap through Sky-Current Windrings or sail the Zephyr Skiff!',
+    questId: 'main_beacons',
   },
   {
     id: 'herbalist_linna',
@@ -400,8 +411,8 @@ export const NPC_DEFS = [
     x: -142.2,
     z: 121.0,
     facing: -0.7,
-    cloakColor: 0x2f7d4c,
-    tunicColor: 0xf0e4c8,
+    cloakColor: 0x2a7547,
+    tunicColor: 0xf2e7ce,
     greeting:
       'Moondew Blooms glow north past Mossgate Bridge. Gather 4 blooms for Sunleaf Elixirs, or carry my Botanical Pack cargo north to Sylva at Elder Canopy!',
     questId: 'side_herbs',
@@ -416,8 +427,8 @@ export const NPC_DEFS = [
     cloakColor: 0x9c422c,
     tunicColor: 0x454952,
     greeting:
-      'Press [V] anywhere to summon your Zephyr Skiff across land and sea! Bring 3 Cinder Shards or deliver Korr’s bronze ingots to supercharge your hydro-turbines.',
-    questId: 'side_shards',
+      'Press [V] anywhere to summon your Zephyr Skiff! Ride through the glowing Mirrormere Windrings for a hydro-slipstream surge, or deliver bronze ingots for turbine upgrades.',
+    questId: 'side_cargoes',
   },
   {
     id: 'mariner_mara',
@@ -429,7 +440,7 @@ export const NPC_DEFS = [
     cloakColor: 0x1e748c,
     tunicColor: 0xded4bf,
     greeting:
-      'Six trade cargoes await swift runners across our 8 roads and 4 stone viaducts! Deliver Sunmill Flour here, then haul Prism Oil straight across to Lumen Spire.',
+      'Six trade cargoes await swift runners across our 8 roads, 4 viaducts, and 12 windrings! Deliver Sunmill Flour here, then haul Prism Oil straight across to Lumen Spire.',
     questId: 'side_cargoes',
   },
   {
@@ -455,104 +466,107 @@ export const NPC_DEFS = [
     cloakColor: 0xb34b27,
     tunicColor: 0xead5b2,
     greeting:
-      'Our terraced mesas hide sun-charged crystals and bronze ingots. Ride the Sunarch Viaduct or East Highland Ring Road to link Cindersteppe with Frostcrown!',
+      'Our terraced mesas hide sun-charged crystals and bronze ingots. Ride the Sunarch Sea Gates or East Highland Ring Road to link Cindersteppe with Frostcrown!',
     questId: 'side_chests',
   },
 ];
 
-// Cinematic color-graded time presets: warm sunlit front-lighting vs crisp cool sky shadows,
-// and a cobalt-violet-aurora alpine twilight that keeps Frostcrown snow pristine white-blue.
+// Painterly cinematic time palettes: strong warm-sun vs cool-shadow contrast & true aerial perspective!
 export const TIME_PRESETS = [
   {
+    id: 'golden',
+    label: 'Golden Horizon',
+    hour: 16.9,
+    sunAzimuth: 2.08,
+    sunElevation: 0.28,
+    skyTop: 0x1b4e9c,
+    skyMid: 0x5c8fc9,
+    skyHorizon: 0xf5be88,
+    sunColor: 0xffd68e,
+    sunIntensity: 3.15,
+    hemiSky: 0x86b8f5,
+    hemiGround: 0x6b5c62,
+    hemiIntensity: 1.38,
+    fogColor: 0xc2b8cf,
+    fogDensity: 0.00168,
+    waterShallow: 0x1edec8,
+    waterDeep: 0x0e559c,
+    starAlpha: 0.14,
+    auroraAlpha: 0.12,
+    lampGlow: 1.15,
+  },
+  {
     id: 'morning',
-    label: 'Golden Morning',
-    hour: 9.2,
-    sunAzimuth: 0.58,
-    sunElevation: 0.56,
-    skyTop: 0x1a68cc,
-    skyHorizon: 0xbde6ff,
-    sunColor: 0xfff1c9,
-    sunIntensity: 2.85,
-    hemiSky: 0x99d2ff,
-    hemiGround: 0x5c785c,
-    hemiIntensity: 1.22,
-    fogColor: 0x9fd6f5,
-    fogDensity: 0.00125,
-    waterShallow: 0x24ead4,
-    waterDeep: 0x1068b8,
+    label: 'Amber Morning',
+    hour: 7.8,
+    sunAzimuth: 0.92,
+    sunElevation: 0.30,
+    skyTop: 0x2a69bd,
+    skyMid: 0x7cb0e6,
+    skyHorizon: 0xffd8a4,
+    sunColor: 0xffdb94,
+    sunIntensity: 3.05,
+    hemiSky: 0x99c6ff,
+    hemiGround: 0x626670,
+    hemiIntensity: 1.28,
+    fogColor: 0xd9cab8,
+    fogDensity: 0.00168,
+    waterShallow: 0x26e2cf,
+    waterDeep: 0x125ea3,
     starAlpha: 0.0,
     auroraAlpha: 0.0,
-    lampGlow: 0.35,
+    lampGlow: 1.35,
   },
   {
     id: 'afternoon',
-    label: 'Sunlit Afternoon',
-    hour: 14.8,
-    sunAzimuth: -0.72,
-    sunElevation: 0.58,
-    skyTop: 0x145ec7,
-    skyHorizon: 0xbbe4fa,
-    sunColor: 0xffecc4,
-    sunIntensity: 2.95,
-    hemiSky: 0x91ccff,
-    hemiGround: 0x5d705c,
-    hemiIntensity: 1.25,
-    fogColor: 0xa2d6f2,
-    fogDensity: 0.00122,
-    waterShallow: 0x22e8d6,
-    waterDeep: 0x1064b4,
+    label: 'Sunlit Azure',
+    hour: 14.2,
+    sunAzimuth: -1.18,
+    sunElevation: 0.44,
+    skyTop: 0x1558bd,
+    skyMid: 0x4ea0eb,
+    skyHorizon: 0xd4eafc,
+    sunColor: 0xffe4ad,
+    sunIntensity: 3.15,
+    hemiSky: 0x92ccff,
+    hemiGround: 0x6e645c,
+    hemiIntensity: 1.36,
+    fogColor: 0xa2cee8,
+    fogDensity: 0.00145,
+    waterShallow: 0x20ebd8,
+    waterDeep: 0x0e5ca8,
     starAlpha: 0.0,
     auroraAlpha: 0.0,
-    lampGlow: 0.4,
+    lampGlow: 0.52,
   },
   {
     id: 'sunset',
     label: 'Aurora Twilight',
-    hour: 19.2,
-    sunAzimuth: -1.15,
-    sunElevation: 0.28,
-    skyTop: 0x0e1c4a,
-    skyHorizon: 0xd98a74,
-    sunColor: 0xffd79a,
-    sunIntensity: 2.25,
-    hemiSky: 0x8db8ff,
-    hemiGround: 0x425980,
-    hemiIntensity: 1.25,
-    fogColor: 0x3b5285,
-    fogDensity: 0.00115,
-    waterShallow: 0x1e8ab8,
-    waterDeep: 0x0e2f69,
-    starAlpha: 0.88,
+    hour: 19.6,
+    sunAzimuth: -1.05,
+    sunElevation: 0.24,
+    skyTop: 0x091438,
+    skyMid: 0x1f2863,
+    skyHorizon: 0x3b4885,
+    sunColor: 0xffd494,
+    sunIntensity: 2.35,
+    hemiSky: 0x86b6fc,
+    hemiGround: 0x3e527a,
+    hemiIntensity: 1.32,
+    fogColor: 0x2a3d6e,
+    fogDensity: 0.00138,
+    waterShallow: 0x1b83b2,
+    waterDeep: 0x0b2a5e,
+    starAlpha: 0.94,
     auroraAlpha: 1.0,
-    lampGlow: 1.85,
-  },
-  {
-    id: 'starlight',
-    label: 'Starlight Aurora',
-    hour: 22.8,
-    sunAzimuth: 1.35,
-    sunElevation: 0.42,
-    skyTop: 0x081330,
-    skyHorizon: 0x1c4273,
-    sunColor: 0xa8d2ff,
-    sunIntensity: 1.25,
-    hemiSky: 0x4978bd,
-    hemiGround: 0x1a273d,
-    hemiIntensity: 0.78,
-    fogColor: 0x19345c,
-    fogDensity: 0.00165,
-    waterShallow: 0x145e82,
-    waterDeep: 0x071d42,
-    starAlpha: 1.0,
-    auroraAlpha: 1.0,
-    lampGlow: 2.35,
+    lampGlow: 2.0,
   },
 ];
 
 export const WEATHER_MODES = [
-  { id: 'clear', label: 'Clear Skies', fogBoost: 1.0, windScale: 1.0, rainCount: 0 },
-  { id: 'breeze', label: 'Zephyr Breeze', fogBoost: 1.02, windScale: 1.85, rainCount: 0 },
-  { id: 'mist', label: 'Misty Drizzle', fogBoost: 1.38, windScale: 1.3, rainCount: 1 },
+  { id: 'clear', label: 'Sunlit Breeze', fogBoost: 1.0, windScale: 1.15, rainCount: 0 },
+  { id: 'breeze', label: 'Zephyr Gale', fogBoost: 1.04, windScale: 2.05, rainCount: 0 },
+  { id: 'mist', label: 'Misty Drizzle', fogBoost: 1.42, windScale: 1.35, rainCount: 1 },
 ];
 
 export const ITEM_CATALOG = {

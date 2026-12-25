@@ -1,5 +1,5 @@
 // Zero-asset procedural WebAudio synthesizer: ambient horizon wind, biome pentatonic chimes,
-// footsteps, Zephyr Skiff hover turbine hum, shard chime, cargo fanfare, beacon & victory chords.
+// footsteps, Zephyr Skiff hover turbine hum, windring rush, shard chime, cargo & victory chords.
 
 export function createAudioSynth() {
   let ctx = null;
@@ -96,6 +96,10 @@ export function createAudioSynth() {
   function playShard() {
     [587.33, 783.99, 1046.5].forEach((f, idx) => setTimeout(() => playTone(f, 0.26, 'sine', 0.19), idx * 65));
   }
+  function playWindring() {
+    playTone(330, 0.28, 'sine', 0.18, 880);
+    [523.25, 659.25, 987.77].forEach((f, idx) => setTimeout(() => playTone(f, 0.28, 'triangle', 0.16), idx * 55));
+  }
   function playChest() {
     [392, 493.88, 587.33, 783.99].forEach((f, idx) => setTimeout(() => playTone(f, 0.36, 'triangle', 0.22), idx * 90));
   }
@@ -114,7 +118,7 @@ export function createAudioSynth() {
   function update(dt, playerState, biomeId) {
     if (!initialized || muted || !ctx) return;
     const now = ctx.currentTime;
-    windGain.gain.setTargetAtTime(0.06 + Math.min(0.16, playerState.speed * 0.005), now, 0.15);
+    windGain.gain.setTargetAtTime(0.06 + Math.min(0.18, playerState.speed * 0.0055), now, 0.15);
 
     if (playerState.inVehicle) {
       const targetFreq = 86 + playerState.speed * 3.8 + (playerState.boostActive ? 44 : 0);
@@ -152,6 +156,7 @@ export function createAudioSynth() {
     playSlash,
     playGather,
     playShard,
+    playWindring,
     playChest,
     playShrine,
     playVictory,
