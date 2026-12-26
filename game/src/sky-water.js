@@ -1,9 +1,8 @@
-// Painterly atmospheric scattering sky dome (Rayleigh/Mie sun disc, god-ray veil,
-// drifting layered shader cloud strata & northern aurora ribbons), crystal depth-graded
-// caustic water with viaduct pier foam rings & golden sun glitter, plus dynamic weather.
+// Atmospheric scattering sky dome, stylized clouds, sun/moon/stars,
+// dynamic wave-and-shoreline Mirrormere water shader, and day/night + weather controller.
 
 import * as THREE from 'three';
-import { BRIDGES, TIME_PRESETS, WATER_LEVEL, WEATHER_MODES, WORLD_SIZE } from './config.js';
+import { TIME_PRESETS, WATER_LEVEL, WEATHER_MODES, WORLD_SIZE } from './config.js';
 import { clamp, createRng, lerp } from './noise-math.js';
 import { sampleTerrainHeight } from './world-terrain.js';
 
@@ -18,44 +17,12 @@ const SKY_VERTEX_SHADER = `
 
 const SKY_FRAGMENT_SHADER = `
   uniform vec3 uTopColor;
-  uniform vec3 uMidColor;
   uniform vec3 uHorizonColor;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform float uStarAlpha;
-  uniform float uAuroraAlpha;
-  uniform float uCloudOpacity;
   uniform float uTime;
   varying vec3 vWorldPos;
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-  }
-
-  float vnoise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-
-  float fbmCloud(vec2 p) {
-    float v = 0.0;
-    float a = 0.52;
-    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-    for (int i = 0; i < 4; i++) {
-      v += a * vnoise2(p);
-      p = rot * p * 2.04 + vec2(1.7, -1.2);
-      a *= 0.5;
-    }
-    return v;
-  }
 
   float hash31(vec3 p) {
     p = fract(p * 0.1031);
@@ -66,71 +33,36 @@ const SKY_FRAGMENT_SHADER = `
   void main() {
     vec3 dir = normalize(vWorldPos);
     float h = clamp(dir.y, 0.0, 1.0);
+    float horizonCurve = pow(1.0 - h, 2.35);
+    vec3 col = mix(uTopColor, uHorizonColor, horizonCurve);
 
-    // Three-stop painterly sky gradient (zenith -> azure/violet mid -> golden horizon mist)
-    vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.34, h));
-    col = mix(col, uTopColor, smoothstep(0.28, 0.85, h));
+    // Subtle warm/cool Mie scattering glow around sun/moon
+    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+    float sunHalo = pow(sunDot, 12.0) * 0.42;
+    float sunDisk = smoothstep(0.9965, 0.9988, sunDot);
+    col += uSunColor * (sunHalo + sunDisk * 1.65);
 
-    // Warm Mie atmospheric scattering, crisp solar disk, and controlled golden veil (never washes out skyline!)
-    vec3 sunN = normalize(uSunDir);
-    float sunDot = max(dot(dir, sunN), 0.0);
-    float wideGlow = pow(sunDot, 3.6) * 0.17;
-    float sunHalo = pow(sunDot, 18.0) * 0.25 + pow(sunDot, 92.0) * 0.30;
-    float sunDisk = smoothstep(0.9972, 0.9992, sunDot);
+    // Subtle horizon mist band
+    float band = exp(-abs(dir.y) * 14.0) * 0.18;
+    col = mix(col, uHorizonColor * 1.08, band);
 
-    float rayAngle = atan(dir.y - sunN.y, dot(dir.xz, vec2(-sunN.z, sunN.x)));
-    float rays = pow(sin(rayAngle * 7.0 + uTime * 0.12) * 0.5 + 0.5, 3.0)
-               * pow(sunDot, 7.0) * (1.0 - smoothstep(0.18, 0.52, h));
-    col += uSunColor * (wideGlow + sunHalo + rays * 0.14 + sunDisk * 1.22);
-
-    float band = exp(-abs(dir.y) * 14.0) * 0.16;
-    col = mix(col, mix(uHorizonColor, uSunColor, 0.28) * 1.04, band);
-
-    // Painterly drifting volumetric cloud strata projected onto sky dome (zero plastic spheres!)
-    if (uCloudOpacity > 0.02 && dir.y > 0.03) {
-      vec2 skyUv = dir.xz / (dir.y + 0.24);
-      vec2 drift = vec2(uTime * 0.011, -uTime * 0.005);
-      float cBase = fbmCloud(skyUv * 0.58 + drift);
-      float cFine = fbmCloud(skyUv * 1.45 + drift * 1.8 + vec2(cBase * 0.45, -cBase * 0.3));
-      float density = smoothstep(0.47, 0.78, cBase * 0.72 + cFine * 0.38);
-      // Taper clouds gracefully near the horizon so silhouettes stay crisp
-      float horizonFade = smoothstep(0.04, 0.22, dir.y) * (1.0 - smoothstep(0.68, 0.96, dir.y));
-      float cloudAlpha = density * horizonFade * uCloudOpacity;
-
-      // Directional rim lighting: silver-gold lit edges facing the sun, soft periwinkle undersides
-      float cLit = fbmCloud((skyUv + sunN.xz * 0.08) * 0.6 + drift);
-      float selfShadow = clamp(0.55 + (cBase - cLit) * 2.1 + pow(sunDot, 3.0) * 0.45, 0.0, 1.0);
-      vec3 cloudShadowCol = mix(uMidColor * 0.88 + vec3(0.14, 0.12, 0.18), uHorizonColor * 0.86, 0.42);
-      vec3 cloudBrightCol = mix(vec3(1.0, 0.98, 0.95), uSunColor * 1.15, 0.45 + pow(sunDot, 4.0) * 0.4);
-      vec3 cloudCol = mix(cloudShadowCol, cloudBrightCol, smoothstep(0.18, 0.88, selfShadow));
-      col = mix(col, cloudCol, clamp(cloudAlpha, 0.0, 0.88));
-    }
-
-    // Crisp twinkling stars & flowing emerald-violet aurora ribbons above Frostcrown Peaks
+    // Crisp circular twilight stars and subtle northern aurora above Frostcrown Peaks
     if (uStarAlpha > 0.02 && dir.y > 0.05) {
-      vec3 scaled = dir * 168.0;
+      vec3 scaled = dir * 160.0;
       vec3 cell = floor(scaled);
       vec3 local = fract(scaled) - 0.5;
       float rnd = hash31(cell);
-      if (rnd > 0.981) {
-        float starDisc = 1.0 - smoothstep(0.05, 0.24, length(local));
+      if (rnd > 0.986) {
+        float distFromCenter = length(local);
+        float starDisc = 1.0 - smoothstep(0.06, 0.24, distFromCenter);
         float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + rnd * 120.0);
-        col += vec3(0.94, 0.97, 1.0) * starDisc * smoothstep(0.06, 0.32, dir.y) * uStarAlpha * twinkle;
+        col += vec3(0.9, 0.95, 1.0) * starDisc * smoothstep(0.08, 0.35, dir.y) * uStarAlpha * twinkle;
       }
-    }
-
-    if (uAuroraAlpha > 0.02 && dir.y > 0.05) {
-      float north = smoothstep(0.14, -0.56, dir.z);
-      float w1 = sin(dir.x * 4.2 + uTime * 0.22) * 0.045 + cos(dir.x * 8.5) * 0.018;
-      float w2 = cos(dir.x * 5.6 - uTime * 0.18) * 0.04 + sin(dir.x * 11.0) * 0.015;
-      float y1 = dir.y - (0.22 + w1);
-      float y2 = dir.y - (0.35 + w2);
-      float c1 = smoothstep(-0.02, 0.025, y1) * exp(-max(y1, 0.0) * 8.2);
-      float c2 = smoothstep(-0.02, 0.03, y2) * exp(-max(y2, 0.0) * 7.2);
-      float folds = 0.48 + 0.52 * pow(sin(dir.x * 32.0 + sin(dir.x * 7.0) * 2.4 + uTime * 0.4) * 0.5 + 0.5, 1.4);
-      vec3 aur1 = mix(vec3(0.14, 1.0, 0.78), vec3(0.24, 0.80, 1.0), clamp(y1 * 5.5, 0.0, 1.0));
-      vec3 aur2 = mix(vec3(0.28, 0.88, 0.98), vec3(0.68, 0.38, 1.0), clamp(y2 * 5.0, 0.0, 1.0));
-      col += (aur1 * c1 * 1.2 + aur2 * c2 * 0.95) * folds * north * uAuroraAlpha;
+      // Faint aurora ribbon in the northern sky above Frostcrown Peaks
+      float northness = smoothstep(-0.2, -0.85, dir.z) * smoothstep(0.08, 0.45, dir.y) * (1.0 - smoothstep(0.45, 0.78, dir.y));
+      float wave = sin(dir.x * 7.5 + uTime * 0.35 + sin(dir.y * 9.0) * 1.4) * 0.5 + 0.5;
+      vec3 aurora = mix(vec3(0.18, 0.85, 0.68), vec3(0.48, 0.42, 0.96), wave);
+      col += aurora * northness * wave * uStarAlpha * 0.32;
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -140,136 +72,117 @@ const SKY_FRAGMENT_SHADER = `
 const WATER_VERTEX_SHADER = `
   uniform float uTime;
   attribute float aDepth;
-  attribute float aPierFoam;
   varying vec3 vWorldPos;
   varying float vDepth;
-  varying float vPierFoam;
+  varying float vWave;
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float w1 = sin(wp.x * 0.085 + wp.z * 0.068 + uTime * 1.15);
-    float w2 = cos(wp.x * 0.135 - wp.z * 0.115 - uTime * 1.45) * 0.55;
-    float shoreCalm = clamp(aDepth * 0.4, 0.12, 1.0);
-    float disp = (w1 * 0.18 + w2 * 0.11) * shoreCalm;
+    float w1 = sin(wp.x * 0.11 + uTime * 1.25) * cos(wp.z * 0.09 - uTime * 0.95);
+    float w2 = sin((wp.x * 0.18 - wp.z * 0.15) + uTime * 1.65) * 0.55;
+    float shoreCalm = clamp(aDepth * 0.35, 0.15, 1.0);
+    float disp = (w1 * 0.22 + w2 * 0.14) * shoreCalm;
     wp.y += disp;
     vWorldPos = wp.xyz;
     vDepth = aDepth;
-    vPierFoam = aPierFoam;
+    vWave = disp;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
-// Crystal stylized coastal sea shader: emerald shallows, jewel-blue depth, animated caustics,
-// warm sun-glitter path, dual shore surf rings, and lively viaduct pier wake foam!
 const WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uShallowColor;
   uniform vec3 uDeepColor;
-  uniform vec3 uSkyTop;
   uniform vec3 uSkyHorizon;
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   varying vec3 vWorldPos;
   varying float vDepth;
-  varying float vPierFoam;
-
-  float vhash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-  }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x),
-      mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-  float waveHeight(vec2 p, float t) {
-    vec2 p1 = mat2(0.86, 0.50, -0.50, 0.86) * (p * 0.18) + vec2(t * 0.42, -t * 0.26);
-    vec2 p2 = mat2(0.42, -0.91, 0.91, 0.42) * (p * 0.42) + vec2(-t * 0.58, t * 0.36);
-    vec2 p3 = mat2(-0.74, 0.67, -0.67, -0.74) * (p * 0.92) + vec2(t * 0.82, t * 0.54);
-    vec2 p4 = mat2(0.62, 0.78, -0.78, 0.62) * (p * 1.65) + vec2(-t * 1.15, t * 0.85);
-    float n = vnoise(p1) * 0.40 + vnoise(p2) * 0.28 + vnoise(p3) * 0.20 + vnoise(p4) * 0.12;
-    return (n - 0.5) * 1.65;
-  }
+  varying float vWave;
 
   void main() {
+    // Rich multi-layered animated wave normals for lively liquid reflections
     float t = uTime;
-    vec2 p = vWorldPos.xz;
-    float eps = 0.36;
-    float h0 = waveHeight(p, t);
-    float hx = waveHeight(p + vec2(eps, 0.0), t);
-    float hz = waveHeight(p + vec2(0.0, eps), t);
-    vec3 normal = normalize(vec3((h0 - hx) * 0.72, 1.0, (h0 - hz) * 0.72));
+    float nx = cos(vWorldPos.x * 0.22 + t * 1.6) * 0.16
+             + cos((vWorldPos.x * 0.34 - vWorldPos.z * 0.29) - t * 2.1) * 0.11
+             + sin((vWorldPos.x * 0.58 + vWorldPos.z * 0.44) + t * 2.7) * 0.06;
+    float nz = sin(vWorldPos.z * 0.20 - t * 1.4) * 0.16
+             + sin((vWorldPos.x * 0.31 + vWorldPos.z * 0.36) + t * 1.9) * 0.11
+             + cos((vWorldPos.x * 0.46 - vWorldPos.z * 0.55) - t * 2.4) * 0.06;
+    vec3 normal = normalize(vec3(-nx, 1.0, -nz));
 
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
-    float ndv = max(dot(viewDir, normal), 0.0);
-    float fresnel = pow(1.0 - ndv, 3.0);
+    float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 2.8);
 
-    // Vivid turquoise shallows & crisp rippled ocean jewel tones (zero muddy grey blur!)
-    float depthT = clamp(vDepth / 10.5, 0.0, 1.0);
-    float warp = vnoise(p * 0.075 + vec2(t * 0.15, -t * 0.12));
-    float cNoise = vnoise(p * 0.36 + vec2(warp * 2.4 + t * 0.34, -warp * 2.1 - t * 0.26));
-    float caustic = smoothstep(0.56, 0.86, cNoise);
-    float rippleCrest = smoothstep(0.18, 0.62, h0);
+    // Subtle animated turquoise caustic shimmer in shallow water
+    float rippleBand = sin(vWorldPos.x * 0.28 + sin(vWorldPos.z * 0.24 + t) * 1.8 + t * 1.5) * 0.5 + 0.5;
+    float depthT = clamp(vDepth / 7.5, 0.0, 1.0);
+    vec3 baseCol = mix(uShallowColor * (0.94 + rippleBand * 0.16), uDeepColor, pow(depthT, 0.62));
 
-    vec3 waterCol = mix(uShallowColor, uDeepColor, clamp(pow(depthT, 0.68) * (0.72 + warp * 0.24), 0.0, 1.0));
-    waterCol += vec3(0.20, 0.96, 0.94) * caustic * mix(0.46, 0.16, depthT);
-    waterCol *= 0.90 + rippleCrest * 0.22;
+    // Crisp sky reflection blend (keeps vibrant azure water even at low angles)
+    vec3 col = mix(baseCol, uSkyHorizon * 1.06, clamp(fresnel * 0.62 + 0.08, 0.0, 0.72));
 
-    vec3 sunN = normalize(uSunDir);
-    float facetLight = clamp(dot(normal, normalize(vec3(sunN.x, 0.74, sunN.z))), 0.0, 1.0);
-    waterCol *= 0.88 + facetLight * 0.28;
+    // Sunlit sparkle glints across wave facets
+    vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
+    float specBroad = pow(max(dot(normal, halfVec), 0.0), 32.0) * 0.5;
+    float specSharp = pow(max(dot(normal, halfVec), 0.0), 160.0) * 1.6;
+    col += uSunColor * (specBroad + specSharp);
 
-    vec3 skyReflect = mix(uSkyTop * 1.12, uSkyHorizon * 1.02, 0.42 + fresnel * 0.32);
-    vec3 col = mix(waterCol, skyReflect, clamp(fresnel * 0.42 + 0.04, 0.0, 0.52));
+    // Animated shoreline surf foam ring + delicate sunlit wave crests
+    float shoreDist = clamp(vDepth, 0.0, 3.2);
+    float foamPulse = sin(shoreDist * 7.0 - t * 2.4 + vWorldPos.x * 0.18 + vWorldPos.z * 0.14) * 0.5 + 0.5;
+    float foamEdge = (1.0 - smoothstep(0.0, 1.65, shoreDist)) * (0.55 + 0.45 * foamPulse);
+    float crestFoam = smoothstep(0.14, 0.28, vWave + rippleBand * 0.08) * 0.24;
+    col = mix(col, vec3(0.96, 0.99, 1.0), clamp(foamEdge + crestFoam, 0.0, 0.88));
 
-    // Crisp sun-glitter sparkles across fine wave crests
-    vec3 halfVec = normalize(sunN + viewDir);
-    float ndh = max(dot(normal, halfVec), 0.0);
-    float specBroad = pow(ndh, 30.0) * 0.52;
-    float specSharp = pow(ndh, 145.0) * 2.6;
-    float fineGlint = smoothstep(0.70, 0.90, vnoise(p * 1.1 + vec2(t * 0.85, -t * 0.65))) * pow(ndh, 12.0);
-    col += uSunColor * (specBroad + specSharp + fineGlint * 1.55);
-
-    // Stylized dual shoreline surf rings + animated bridge-pier wake collars + wave whitecaps
-    float shore = clamp(vDepth, 0.0, 3.6);
-    float innerFoam = 1.0 - smoothstep(0.0, 0.86, shore + h0 * 0.22);
-    float outerBand = smoothstep(0.95, 1.32, shore + sin(t * 2.2 - shore * 2.9 + warp * 4.2) * 0.24)
-                    * (1.0 - smoothstep(1.32, 1.95, shore));
-    float pierRipple = sin(vPierFoam * 10.0 - t * 3.0 + warp * 2.5) * 0.5 + 0.5;
-    float pierRing = smoothstep(0.18, 0.78, vPierFoam) * (0.65 + pierRipple * 0.45);
-    float crestSpark = smoothstep(0.42, 0.66, h0) * 0.24;
-    float foam = clamp(innerFoam * 0.92 + outerBand * 0.62 + pierRing * 0.92 + crestSpark, 0.0, 0.95);
-    col = mix(col, mix(vec3(0.96, 0.99, 1.0), uSunColor, 0.14), foam);
-
-    // Atmospheric distance mist matching terrain aerial perspective
+    // Exponential squared fog matching scene.fog
     float camDist = length(cameraPosition - vWorldPos);
-    float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity * 0.94, 2.0));
-    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+    float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-    float alpha = mix(0.84, 0.98, clamp(depthT + fresnel * 0.3 + foam * 0.35, 0.0, 1.0));
+    float alpha = mix(0.78, 0.95, clamp(depthT + fresnel * 0.35, 0.0, 1.0));
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
-export function createSkyDome(scene, initialPreset) {
+export function createAtmosphereAndWater(scene) {
+  // Exponential aerial perspective fog
+  const fog = new THREE.FogExp2(TIME_PRESETS[1].fogColor, TIME_PRESETS[1].fogDensity);
+  scene.fog = fog;
+
+  // Lighting rig: directional sun with high-res shadow frustum + hemisphere sky/ground + subtle fill
+  const sunLight = new THREE.DirectionalLight(0xffe4b3, 2.4);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 20;
+  sunLight.shadow.camera.far = 420;
+  const shadowHalf = 145;
+  sunLight.shadow.camera.left = -shadowHalf;
+  sunLight.shadow.camera.right = shadowHalf;
+  sunLight.shadow.camera.top = shadowHalf;
+  sunLight.shadow.camera.bottom = -shadowHalf;
+  sunLight.shadow.bias = -0.00045;
+  sunLight.shadow.normalBias = 0.04;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  const hemiLight = new THREE.HemisphereLight(0x8cc7ff, 0x615943, 0.92);
+  scene.add(hemiLight);
+
+  // Sky dome mesh
   const skyUniforms = {
-    uTopColor: { value: new THREE.Color(initialPreset.skyTop) },
-    uMidColor: { value: new THREE.Color(initialPreset.skyMid) },
-    uHorizonColor: { value: new THREE.Color(initialPreset.skyHorizon) },
-    uSunDir: { value: new THREE.Vector3(0.6, 0.3, -0.7).normalize() },
-    uSunColor: { value: new THREE.Color(initialPreset.sunColor) },
-    uStarAlpha: { value: initialPreset.starAlpha },
-    uAuroraAlpha: { value: initialPreset.auroraAlpha },
-    uCloudOpacity: { value: 0.78 },
+    uTopColor: { value: new THREE.Color(TIME_PRESETS[1].skyTop) },
+    uHorizonColor: { value: new THREE.Color(TIME_PRESETS[1].skyHorizon) },
+    uSunDir: { value: new THREE.Vector3(-0.6, 0.5, -0.6).normalize() },
+    uSunColor: { value: new THREE.Color(TIME_PRESETS[1].sunColor) },
+    uStarAlpha: { value: 0.0 },
     uTime: { value: 0.0 },
   };
-  const skyGeo = new THREE.SphereGeometry(980, 42, 26);
+  const skyGeo = new THREE.SphereGeometry(950, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERTEX_SHADER,
     fragmentShader: SKY_FRAGMENT_SHADER,
@@ -281,32 +194,45 @@ export function createSkyDome(scene, initialPreset) {
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
-  return { skyMesh, skyUniforms };
-}
 
-function collectBridgePierPositions() {
-  const piers = [];
-  for (const br of BRIDGES) {
-    for (let p = 1; p < br.arches; p += 1) {
-      const t = p / br.arches;
-      piers.push({
-        x: lerp(br.start.x, br.end.x, t),
-        z: lerp(br.start.z, br.end.z, t),
-        r: br.width * 0.75 + 2.4,
-      });
+  // Stylized multi-puff volumetric clouds drifting overhead (bright backlit, no muddy gray underside)
+  const cloudsGroup = new THREE.Group();
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xdbeeff,
+    emissiveIntensity: 0.48,
+    roughness: 1.0,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
+  const rng = createRng(9021);
+  const cloudUnits = [];
+  for (let i = 0; i < 30; i += 1) {
+    const cluster = new THREE.Group();
+    const puffs = 4 + Math.floor(rng() * 4);
+    for (let p = 0; p < puffs; p += 1) {
+      const m = new THREE.Mesh(puffGeo, cloudMat);
+      const s = 9 + rng() * 14;
+      m.scale.set(s * (1.2 + rng() * 0.5), s * (0.45 + rng() * 0.25), s * (0.9 + rng() * 0.4));
+      m.position.set((p - puffs * 0.5) * 11 + (rng() - 0.5) * 8, (rng() - 0.5) * 3.5, (rng() - 0.5) * 10);
+      cluster.add(m);
     }
+    const cx = (rng() - 0.5) * 760;
+    const cy = 112 + rng() * 58;
+    const cz = (rng() - 0.5) * 760;
+    cluster.position.set(cx, cy, cz);
+    cloudsGroup.add(cluster);
+    cloudUnits.push({ group: cluster, speed: 1.4 + rng() * 1.8 });
   }
-  return piers;
-}
+  scene.add(cloudsGroup);
 
-export function createWaterSurface(scene, initialPreset, sunDir) {
-  const waterGeo = new THREE.PlaneGeometry(WORLD_SIZE * 2.15, WORLD_SIZE * 2.15, 192, 192);
+  // Water surface spanning inland Mirrormere + surrounding ocean horizon
+  const waterGeo = new THREE.PlaneGeometry(WORLD_SIZE * 2.1, WORLD_SIZE * 2.1, 160, 160);
   waterGeo.rotateX(-Math.PI / 2);
   const wPos = waterGeo.attributes.position;
   const depthAttr = new Float32Array(wPos.count);
-  const pierAttr = new Float32Array(wPos.count);
-  const piers = collectBridgePierPositions();
-
   for (let i = 0; i < wPos.count; i += 1) {
     const wx = wPos.getX(i);
     const wz = wPos.getZ(i);
@@ -314,29 +240,18 @@ export function createWaterSurface(scene, initialPreset, sunDir) {
       ? sampleTerrainHeight(wx, wz)
       : -12;
     depthAttr[i] = Math.max(0.0, WATER_LEVEL - groundY);
-
-    let pFoam = 0;
-    for (let p = 0; p < piers.length; p += 1) {
-      const d = Math.hypot(wx - piers[p].x, wz - piers[p].z);
-      if (d < piers[p].r) {
-        pFoam = Math.max(pFoam, 1.0 - d / piers[p].r);
-      }
-    }
-    pierAttr[i] = pFoam;
   }
   waterGeo.setAttribute('aDepth', new THREE.BufferAttribute(depthAttr, 1));
-  waterGeo.setAttribute('aPierFoam', new THREE.BufferAttribute(pierAttr, 1));
 
   const waterUniforms = {
     uTime: { value: 0 },
-    uSunDir: { value: sunDir.clone() },
-    uSunColor: { value: new THREE.Color(initialPreset.sunColor) },
-    uShallowColor: { value: new THREE.Color(initialPreset.waterShallow) },
-    uDeepColor: { value: new THREE.Color(initialPreset.waterDeep) },
-    uSkyTop: { value: new THREE.Color(initialPreset.skyTop) },
-    uSkyHorizon: { value: new THREE.Color(initialPreset.skyHorizon) },
-    uFogColor: { value: new THREE.Color(initialPreset.fogColor) },
-    uFogDensity: { value: initialPreset.fogDensity },
+    uSunDir: { value: skyUniforms.uSunDir.value.clone() },
+    uSunColor: { value: new THREE.Color(TIME_PRESETS[1].sunColor) },
+    uShallowColor: { value: new THREE.Color(TIME_PRESETS[1].waterShallow) },
+    uDeepColor: { value: new THREE.Color(TIME_PRESETS[1].waterDeep) },
+    uSkyHorizon: { value: new THREE.Color(TIME_PRESETS[1].skyHorizon) },
+    uFogColor: { value: new THREE.Color(TIME_PRESETS[1].fogColor) },
+    uFogDensity: { value: TIME_PRESETS[1].fogDensity },
   };
   const waterMat = new THREE.ShaderMaterial({
     vertexShader: WATER_VERTEX_SHADER,
@@ -349,44 +264,9 @@ export function createWaterSurface(scene, initialPreset, sunDir) {
   waterMesh.position.y = WATER_LEVEL;
   waterMesh.renderOrder = 2;
   scene.add(waterMesh);
-  return { waterMesh, waterUniforms };
-}
-
-export function createAtmosphereAndWater(scene) {
-  const defaultPreset = TIME_PRESETS[0]; // Golden Horizon first-frame impact!
-  const fog = new THREE.FogExp2(defaultPreset.fogColor, defaultPreset.fogDensity);
-  scene.fog = fog;
-
-  const sunLight = new THREE.DirectionalLight(defaultPreset.sunColor, defaultPreset.sunIntensity);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 480;
-  const shadowHalf = 165;
-  sunLight.shadow.camera.left = -shadowHalf;
-  sunLight.shadow.camera.right = shadowHalf;
-  sunLight.shadow.camera.top = shadowHalf;
-  sunLight.shadow.camera.bottom = -shadowHalf;
-  sunLight.shadow.bias = -0.00042;
-  sunLight.shadow.normalBias = 0.045;
-  scene.add(sunLight);
-  scene.add(sunLight.target);
-
-  const hemiLight = new THREE.HemisphereLight(defaultPreset.hemiSky, defaultPreset.hemiGround, defaultPreset.hemiIntensity);
-  scene.add(hemiLight);
-
-  // Cool sky bounce light opposite the sun so shadowed cliffs glow with rich cerulean atmosphere
-  const fillLight = new THREE.DirectionalLight(0x7db8ff, 0.58);
-  fillLight.position.set(-140, 80, 150);
-  scene.add(fillLight);
-
-  const { skyMesh, skyUniforms } = createSkyDome(scene, defaultPreset);
-  const { waterUniforms } = createWaterSurface(scene, defaultPreset, skyUniforms.uSunDir.value);
 
   // Drizzle rain streaks (visible in Misty Drizzle weather)
-  const rng = createRng(5519);
-  const rainCount = 720;
+  const rainCount = 700;
   const rainPos = new Float32Array(rainCount * 3);
   for (let i = 0; i < rainCount; i += 1) {
     rainPos[i * 3] = (rng() - 0.5) * 140;
@@ -397,23 +277,22 @@ export function createAtmosphereAndWater(scene) {
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
   const rainMat = new THREE.PointsMaterial({
     color: 0xd6eeff,
-    size: 0.44,
+    size: 0.48,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.55,
     depthWrite: false,
   });
   const rainPoints = new THREE.Points(rainGeo, rainMat);
   rainPoints.visible = false;
   scene.add(rainPoints);
 
-  let presetIndex = 0;
-  let weatherIndex = 0;
-  let clockHour = TIME_PRESETS[0].hour;
+  let presetIndex = 1; // Default: Crisp Afternoon
+  let weatherIndex = 0; // Default: Clear Skies
+  let clockHour = TIME_PRESETS[1].hour;
   let cycleRunning = true;
-  let lampGlowIntensity = TIME_PRESETS[0].lampGlow;
+  let lampGlowIntensity = TIME_PRESETS[1].lampGlow;
 
   const tmpTop = new THREE.Color();
-  const tmpMid = new THREE.Color();
   const tmpHor = new THREE.Color();
   const tmpSun = new THREE.Color();
   const tmpHemiSky = new THREE.Color();
@@ -425,7 +304,6 @@ export function createAtmosphereAndWater(scene) {
   function applyBlendedPreset(a, b, t) {
     const weather = WEATHER_MODES[weatherIndex];
     tmpTop.setHex(a.skyTop).lerp(new THREE.Color(b.skyTop), t);
-    tmpMid.setHex(a.skyMid).lerp(new THREE.Color(b.skyMid), t);
     tmpHor.setHex(a.skyHorizon).lerp(new THREE.Color(b.skyHorizon), t);
     tmpSun.setHex(a.sunColor).lerp(new THREE.Color(b.sunColor), t);
     tmpHemiSky.setHex(a.hemiSky).lerp(new THREE.Color(b.hemiSky), t);
@@ -443,35 +321,33 @@ export function createAtmosphereAndWater(scene) {
     ).normalize();
 
     skyUniforms.uTopColor.value.copy(tmpTop);
-    skyUniforms.uMidColor.value.copy(tmpMid);
     skyUniforms.uHorizonColor.value.copy(tmpHor);
     skyUniforms.uSunDir.value.copy(sunDir);
     skyUniforms.uSunColor.value.copy(tmpSun);
     skyUniforms.uStarAlpha.value = lerp(a.starAlpha, b.starAlpha, t);
-    skyUniforms.uAuroraAlpha.value = lerp(a.auroraAlpha, b.auroraAlpha, t);
-    skyUniforms.uCloudOpacity.value = lerp(a.auroraAlpha, b.auroraAlpha, t) > 0.65 ? 0.16 : 0.78;
 
     const fogD = lerp(a.fogDensity, b.fogDensity, t) * weather.fogBoost;
     fog.color.copy(tmpFog);
     fog.density = fogD;
 
     sunLight.color.copy(tmpSun);
-    sunLight.intensity = lerp(a.sunIntensity, b.sunIntensity, t) * (weather.id === 'mist' ? 0.8 : 1.0);
+    sunLight.intensity = lerp(a.sunIntensity, b.sunIntensity, t) * (weather.id === 'mist' ? 0.78 : 1.0);
     hemiLight.color.copy(tmpHemiSky);
     hemiLight.groundColor.copy(tmpHemiGnd);
     hemiLight.intensity = lerp(a.hemiIntensity, b.hemiIntensity, t);
-    fillLight.color.copy(tmpHemiSky);
-    fillLight.intensity = lerp(a.starAlpha, b.starAlpha, t) > 0.5 ? 0.68 : 0.56;
 
     waterUniforms.uSunDir.value.copy(sunDir);
     waterUniforms.uSunColor.value.copy(tmpSun);
     waterUniforms.uShallowColor.value.copy(tmpShal);
     waterUniforms.uDeepColor.value.copy(tmpDeep);
-    waterUniforms.uSkyTop.value.copy(tmpTop);
     waterUniforms.uSkyHorizon.value.copy(tmpHor);
     waterUniforms.uFogColor.value.copy(tmpFog);
     waterUniforms.uFogDensity.value = fogD;
 
+    // Keep clouds luminous & atmospheric without muddy gray undersides
+    cloudMat.color.copy(tmpHor).lerp(new THREE.Color(0xffffff), 0.72);
+    cloudMat.emissive.copy(tmpHor).lerp(tmpSun, 0.28);
+    cloudMat.emissiveIntensity = a.starAlpha > 0.5 ? 0.22 : 0.48;
     lampGlowIntensity = lerp(a.lampGlow, b.lampGlow, t);
     rainPoints.visible = weather.rainCount > 0;
   }
@@ -507,36 +383,47 @@ export function createAtmosphereAndWater(scene) {
     skyUniforms.uTime.value = elapsed;
     waterUniforms.uTime.value = elapsed;
 
+    // Subtle real-time progression through day/night unless locked for shot
     if (cycleRunning) {
-      // Smooth perceptible living-sky cycle (~1 game hour every 8 seconds)
-      clockHour = (clockHour + dt * 0.12) % 24;
-      const ordered = [TIME_PRESETS[1], TIME_PRESETS[2], TIME_PRESETS[0], TIME_PRESETS[3]];
-      let a = ordered[ordered.length - 1];
-      let b = ordered[0];
+      clockHour = (clockHour + dt * 0.035) % 24;
+      // Blend smoothly between adjacent presets by clock hour
+      let a = TIME_PRESETS[TIME_PRESETS.length - 1];
+      let b = TIME_PRESETS[0];
       let span = (b.hour + 24) - a.hour;
       let offset = (clockHour - a.hour + 24) % 24;
-      for (let i = 0; i < ordered.length - 1; i += 1) {
-        if (clockHour >= ordered[i].hour && clockHour <= ordered[i + 1].hour) {
-          a = ordered[i];
-          b = ordered[i + 1];
+      for (let i = 0; i < TIME_PRESETS.length - 1; i += 1) {
+        if (clockHour >= TIME_PRESETS[i].hour && clockHour <= TIME_PRESETS[i + 1].hour) {
+          a = TIME_PRESETS[i];
+          b = TIME_PRESETS[i + 1];
           span = b.hour - a.hour;
           offset = clockHour - a.hour;
-          presetIndex = TIME_PRESETS.indexOf(a);
+          presetIndex = i;
           break;
         }
       }
       applyBlendedPreset(a, b, clamp(offset / Math.max(0.1, span), 0, 1));
     }
 
+    // Anchor shadow camera near player for crisp local shadows across the huge world
     const sDir = skyUniforms.uSunDir.value;
     const fx = Math.round(focusPos.x / 4) * 4;
     const fz = Math.round(focusPos.z / 4) * 4;
     sunLight.target.position.set(fx, focusPos.y, fz);
-    sunLight.position.set(fx + sDir.x * 230, focusPos.y + sDir.y * 230, fz + sDir.z * 230);
+    sunLight.position.set(fx + sDir.x * 210, focusPos.y + sDir.y * 210, fz + sDir.z * 210);
     sunLight.target.updateMatrixWorld();
 
+    // Keep sky dome centered on viewer
     skyMesh.position.set(focusPos.x, 0, focusPos.z);
 
+    // Drift stylized clouds across the horizon
+    const windMul = WEATHER_MODES[weatherIndex].windScale;
+    for (let i = 0; i < cloudUnits.length; i += 1) {
+      const c = cloudUnits[i];
+      c.group.position.x += c.speed * windMul * dt;
+      if (c.group.position.x > 400) c.group.position.x = -400;
+    }
+
+    // Update drizzle rain volume around player
     if (rainPoints.visible) {
       rainPoints.position.set(focusPos.x, focusPos.y, focusPos.z);
       const arr = rainGeo.attributes.position.array;
@@ -558,7 +445,7 @@ export function createAtmosphereAndWater(scene) {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
-  setTimePreset(0);
+  setTimePreset(1);
 
   return {
     update,

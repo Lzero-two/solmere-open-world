@@ -1,5 +1,5 @@
-// Deterministic live-engine scene presets for playtesting and real browser capture (v3).
-// Every preset drives the real simulation, terrain, shaders, Windrings, Leylines & 1:1 Atlas.
+// Deterministic live-engine scene presets for playtesting and real browser capture.
+// Every preset drives the real simulation, terrain, lighting, HUD, and synchronized map.
 
 import { sampleWalkableHeight } from './world-terrain.js';
 
@@ -8,227 +8,182 @@ export function applyShotPresetIfRequested(context) {
   const shot = params.get('shot');
   if (!shot) return null;
 
-  const { playerCtrl, entities, questSys, landmarks, windLeylines, atmo, camInput, hud, mapSys } = context;
+  const { playerCtrl, entities, questSys, landmarks, atmo, camInput, hud, mapSys } = context;
   const ps = playerCtrl.state;
 
+  // Dismiss title overlay so live gameplay world & HUD are directly visible
   hud.hideTitle();
-  hud.setDockVisible(false);
   atmo.setCycleRunning(false);
 
   if (shot === 'overlook') {
-    // Cover Shot (768x480 hero): Golden Horizon 3/4 elevated swooping glide panorama!
-    // Camera floats above & to the left-rear of the Explorer so low golden sun illuminates the sculpted
-    // Sunwing Glider top surface & crimson cape; feathered azure ribbons trail gracefully behind;
-    // open-sky Windring #1 guides sightline toward Hearthwind Mill, turquoise Mirrormere, Lumen Spire,
-    // Redrock Arch, Solar Obelisk, and twin arched Golden Sky-Leylines crowning Frostcrown Citadel!
-    atmo.setTimePreset('golden');
+    // Cover Shot: Unobstructed panoramic hero vista! Explorer stands on sunlit grass crest
+    // looking northeast down the Sunroad across Hearthwind Village & Windmill, Mirrormere
+    // Viaducts & Lumen Spire Lighthouse, Verdant Weald, Cindersteppe Arch & Obelisk,
+    // and Frostcrown Peaks' golden Astrolabe Citadel; Zephyr Skiff parked cleanly down-right.
+    atmo.setTimePreset('afternoon');
     atmo.setWeather('clear');
 
-    questSys.activateWaystone('shrine_lumen');
-    landmarks.setShrineActivated('shrine_lumen');
-    windLeylines.activateLeyline('shrine_lumen');
-
-    for (const id of ['cs_01', 'cs_02', 'cs_04']) {
-      questSys.collectChartShard(id);
-      const node = entities.shardNodes.find((s) => s.id === id);
-      if (node) entities.markShardCollected(node);
-    }
-    questSys.notifications.length = 0;
-    questSys.updateNotices(10);
-
-    const px = -148.5;
-    const pz = 160.5;
-    const gY = sampleWalkableHeight(px, pz).y;
-    playerCtrl.teleportTo(px, pz, 2.34, gY + 10.6);
+    const px = -152.0;
+    const pz = 171.2;
+    playerCtrl.teleportTo(px, pz, 2.46);
     ps.inVehicle = false;
-    ps.grounded = false;
-    ps.gliding = true;
-    ps.heroPose = 'glide';
     ps.hp = 100;
-    ps.stamina = 92;
-
-    // Showcase the red sun-sail Zephyr Skiff skimming Mirrormere bay with glowing V-wake below
-    ps.skiff.x = -12.0;
-    ps.skiff.z = 62.0;
-    ps.skiff.facing = 0.92;
-    ps.skiff.y = 0.92;
-    ps.skiff.speed = 38;
-    ps.skiff.overWater = true;
-    ps.carryingCargo = true;
-    playerCtrl.syncVisuals(14.6);
+    ps.stamina = 96;
+    // Moor Zephyr Skiff cleanly at the harbor shoreline below so the grassy hillside stays uncluttered
+    ps.skiff.x = -76.0;
+    ps.skiff.z = 92.0;
+    ps.skiff.facing = 1.65;
+    ps.skiff.y = 0.85;
+    playerCtrl.syncVisuals(14.2);
 
     camInput.setTrailEnabled(false);
-    camInput.setOrbit(-0.62, 0.24, 12.2);
+    camInput.setOrbit(-0.66, 0.17, 12.0);
     camInput.setManualCamera({
-      pos: [-158.8, gY + 15.8, 167.2],
-      look: [-14.0, 14.5, -14.0],
+      pos: [px - 4.4, ps.y + 3.45, pz + 6.2],
+      look: [8, 22.0, -48],
     });
     questSys.setCustomWaypoint(null);
-    return { shot, fixedElapsed: 14.6 };
+    questSys.notifications.length = 0;
+    return { shot, fixedElapsed: 14.2 };
   }
 
   if (shot === 'village') {
-    // Shot 2 (256x160): Lively Amber Morning village square with tight framing (zero empty mud foreground!).
-    // Explorer strides into sunlit foreground right of the crackling campfire; Elder Alwin & Linna wave
-    // beside the lattice-sail Windmill & warm mullion-window cottages; grazing Moss Stag on the meadow!
+    // Shot 2: Open-sky sunlit Hearthwind Village Square from the clear north-northeast plaza approach!
+    // Hearthwind Waystone sits cleanly off to the left as a glowing accent; Explorer stands face-to-face
+    // with Elder Alwin & Herbalist Linna with zero occlusion above the dialogue box; full uncropped
+    // rotating Windmill stands cleanly to the right beneath open blue morning sky, clear of the compass.
     atmo.setTimePreset('morning');
     atmo.setWeather('clear');
 
-    const px = -131.6;
-    const pz = 119.8;
-    playerCtrl.teleportTo(px, pz, -2.28);
+    const px = -128.5;
+    const pz = 111.5;
+    playerCtrl.teleportTo(px, pz, -2.42);
     ps.inVehicle = false;
-    ps.heroPose = 'dialogue';
     ps.skiff.x = -96.0;
-    ps.skiff.z = 98.0;
+    ps.skiff.z = 92.0;
     ps.skiff.facing = 1.6;
     ps.skiff.y = sampleWalkableHeight(ps.skiff.x, ps.skiff.z).y + 0.55;
-    playerCtrl.syncVisuals(22.9);
+    playerCtrl.syncVisuals(22.8);
 
     questSys.inventory.gold = 145;
-    for (const id of ['cs_01', 'cs_02', 'cs_03']) {
-      questSys.collectChartShard(id);
-      const node = entities.shardNodes.find((s) => s.id === id);
-      if (node) entities.markShardCollected(node);
-    }
-    questSys.pickupCargo('cargo_flour');
-    questSys.deliverCargo('cargo_flour');
+    questSys.inventory.items.moondew = 2;
+    questSys.quests[1].progress = 2;
     questSys.notifications.length = 0;
-    questSys.updateNotices(10);
 
+    // Place Elder Alwin & Herbalist Linna cleanly facing Explorer in open cobblestone plaza
     const elder = entities.npcs[0];
-    elder.group.position.set(-135.2, sampleWalkableHeight(-135.2, 113.8).y, 113.8);
-    elder.group.rotation.y = 0.62;
-    elder.marker.visible = true;
+    const ex = -131.8;
+    const ez = 114.6;
+    elder.group.position.set(ex, sampleWalkableHeight(ex, ez).y, ez);
+    elder.group.rotation.y = Math.atan2(px - ex, pz - ez);
 
     const linna = entities.npcs[1];
-    linna.group.position.set(-128.8, sampleWalkableHeight(-128.8, 113.8).y, 113.8);
-    linna.group.rotation.y = -0.35;
-    linna.marker.visible = true;
+    const lx = -135.2;
+    const lz = 113.0;
+    linna.group.position.set(lx, sampleWalkableHeight(lx, lz).y, lz);
+    linna.group.rotation.y = Math.atan2(px - lx, pz - lz);
+    hud.openDialogue(elder);
 
-    const torin = entities.npcs[2];
-    if (torin) {
-      torin.group.position.set(-122.0, sampleWalkableHeight(-122.0, 129.0).y, 129.0);
-    }
-
-    if (entities.deerList[0]) {
-      const dx = -140.4;
-      const dz = 107.2;
-      entities.deerList[0].x = dx;
-      entities.deerList[0].z = dz;
-      entities.deerList[0].group.position.set(dx, sampleWalkableHeight(dx, dz).y, dz);
-      entities.deerList[0].group.rotation.y = 1.35;
-    }
-
+    // Clear open-sky camera north of the Waystone so Explorer, Elder Alwin, Windmill & cottages shine
     const baseY = ps.y;
     camInput.setTrailEnabled(false);
-    camInput.setOrbit(-0.82, 0.14, 13.5);
+    camInput.setOrbit(0.76, 0.12, 16.0);
     camInput.setManualCamera({
-      pos: [-123.6, baseY + 2.85, 125.6],
-      look: [-140.8, baseY + 5.9, 111.4],
+      pos: [-115.2, baseY + 4.4, 96.8],
+      look: [-139.0, baseY + 4.1, 118.8],
     });
-    return { shot, fixedElapsed: 22.9 };
+    return { shot, fixedElapsed: 22.8 };
   }
 
   if (shot === 'skiff') {
-    // Shot 3 (256x160): Bright side-lit Sunlit Azure hydro-carving straight toward Sea Windrings & Redrock Arch!
-    // Front-side sunlit mesas glow warm terracotta-gold; crystal rippled turquoise sea sparkles beneath the
-    // banking red-sail Zephyr Skiff with feathered sea-spray mist, clean V-wake, floating Sea Gates & gulls!
+    // Shot 3: Wide hero chase camera on the open turquoise expanse of Mirrormere Basin!
+    // Full Zephyr Skiff + rider + crimson sun-sail + twin hydro-foam wakes centered lower-left
+    // above the dock, framing broad sparkling lake, arched viaduct, and Cindersteppe Arch + Obelisk!
     atmo.setTimePreset('afternoon');
     atmo.setWeather('breeze');
 
     questSys.activateWaystone('shrine_lumen');
     landmarks.setShrineActivated('shrine_lumen');
-    windLeylines.activateLeyline('shrine_lumen');
-    questSys.pickupCargo('cargo_oil');
-    questSys.deliverCargo('cargo_oil');
-    questSys.pickupCargo('cargo_ore');
-    ps.carryingCargo = true;
-    questSys.inventory.gold = 260;
-    for (const id of ['cs_06', 'cs_07']) {
-      questSys.collectChartShard(id);
-      const node = entities.shardNodes.find((s) => s.id === id);
-      if (node) entities.markShardCollected(node);
-    }
+    questSys.inventory.gold = 215;
+    questSys.inventory.items.cinder_shard = 2;
+    questSys.quests[2].progress = 2;
     questSys.notifications.length = 0;
-    questSys.updateNotices(10);
+    questSys.pushNotice('Hydro-Gliding across Mirrormere toward Cindersteppe', 'cyan');
 
-    const sx = 38.0;
-    const sz = 52.0;
-    const heading = 1.18;
+    const sx = 18;
+    const sz = 49;
+    const heading = 1.18; // Cutting across open Mirrormere waters toward Cindersteppe arch & obelisk
     playerCtrl.teleportTo(sx, sz, heading);
     playerCtrl.mountSkiff(true);
     ps.skiff.x = sx;
     ps.skiff.z = sz;
-    ps.skiff.y = 0.88;
+    ps.skiff.y = 0.85;
     ps.skiff.facing = heading;
-    ps.skiff.vx = Math.sin(heading) * 38;
-    ps.skiff.vz = Math.cos(heading) * 38;
-    ps.skiff.speed = 38;
+    ps.skiff.vx = Math.sin(heading) * 29;
+    ps.skiff.vz = Math.cos(heading) * 29;
+    ps.skiff.speed = 29;
     ps.skiff.overWater = true;
-    ps.skiff.roll = -0.21;
     ps.boostActive = true;
-    ps.stamina = 86;
-    playerCtrl.syncVisuals(31.8);
+    ps.stamina = 78;
 
-    // Keep soaring gulls comfortably below the top compass bar
-    for (const b of entities.birds) {
-      b.group.visible = true;
-      if (b.alt > 28) b.alt = 22;
+    for (let k = 0; k < 24; k += 1) {
+      playerCtrl.update(0.03, 30 + k * 0.03, { forward: 1, right: 0, sprint: true, jumpPressed: false }, -1.8);
+      ps.skiff.x = sx;
+      ps.skiff.z = sz;
+      ps.skiff.y = 0.85;
+      ps.skiff.facing = heading;
     }
+    playerCtrl.syncVisuals(31.4);
 
+    // Classic hero high-rear-3/4 chase camera framing full hull + sail + twin foam wake over open water
     camInput.setTrailEnabled(false);
-    camInput.setOrbit(-1.62, 0.14, 14.0);
+    camInput.setOrbit(-1.88, 0.2, 14.0);
     camInput.setManualCamera({
-      pos: [sx - 12.4, 5.2, sz + 7.2],
-      look: [86.0, 9.8, 56.0],
+      pos: [sx - 12.6, 6.2, sz + 6.4],
+      look: [56, 7.6, 39.5],
     });
-    return { shot, fixedElapsed: 31.8 };
+    return { shot, fixedElapsed: 31.4 };
   }
 
   if (shot === 'peaks') {
-    // Shot 4 (256x160): Aurora Twilight Astrolabe Awakening + Flush-Right High-Clarity 1:1 Atlas!
-    // Explorer stands squarely on the upper snow terrace stairs raising the glowing Prism Blade right
-    // in the lower-left hero zone, framed against fluted columns, full triple-ring Astrolabe,
-    // soft converging Golden Sky-Leylines, polar aurora, and crisp 1:1 Archipelago Atlas!
+    // Shot 4: Amber Twilight on Frostcrown Peaks — clean left-side alpine vista with Explorer,
+    // snow pines, twilight horizon sky, and full uncropped Astrolabe Citadel; right-side displays
+    // the synchronized 5-realm World Atlas with zero HUD overlap or stray parked skiff clutter.
     atmo.setTimePreset('sunset');
     atmo.setWeather('clear');
 
-    for (const id of ['shrine_lumen', 'shrine_verdant', 'shrine_cinder', 'shrine_frost']) {
-      questSys.activateWaystone(id);
-      landmarks.setShrineActivated(id);
-      windLeylines.activateLeyline(id);
-    }
-    questSys.dismissVictory();
-    questSys.inventory.gold = 480;
+    questSys.activateWaystone('shrine_lumen');
+    landmarks.setShrineActivated('shrine_lumen');
+    questSys.activateWaystone('shrine_verdant');
+    landmarks.setShrineActivated('shrine_verdant');
+    questSys.activateWaystone('shrine_cinder');
+    landmarks.setShrineActivated('shrine_cinder');
+    questSys.inventory.gold = 390;
+    questSys.inventory.items.frost_quartz = 3;
+    questSys.inventory.items.ancient_relic = 3;
+    questSys.quests[3].progress = 3;
     questSys.notifications.length = 0;
-    questSys.updateNotices(10);
+    questSys.pushNotice('Discovered Realm: Frostcrown Peaks (+25G)', 'cyan');
 
-    // Place Explorer directly on the elevated Astrolabe snow terrace stairs (y≈60m) cleanly in frame!
-    const px = 14.2;
-    const pz = -157.8;
-    playerCtrl.teleportTo(px, pz, 2.92);
+    const px = 6.5;
+    const pz = -139.0;
+    playerCtrl.teleportTo(px, pz, 2.86);
     ps.inVehicle = false;
-    ps.heroPose = 'ritual';
+    // Park skiff at the foothills camp out of the summit frame so the right edge stays crisp
     ps.skiff.x = -32.0;
     ps.skiff.z = -118.0;
     ps.skiff.facing = 0.4;
     ps.skiff.y = sampleWalkableHeight(ps.skiff.x, ps.skiff.z).y + 0.55;
     playerCtrl.syncVisuals(44.5);
 
-    // Hide distant circling gulls so zero tiny dark specks clutter the Astrolabe rings
-    for (const b of entities.birds) b.group.visible = false;
-
-    windLeylines.spawnBurst(18, sampleWalkableHeight(18, -162).y + 3.2, -162, 0xffe478);
-
     hud.setAtlasOpen(true);
     hud.forceRefreshPanels(questSys);
 
     camInput.setTrailEnabled(false);
-    camInput.setOrbit(0.24, 0.12, 20.0);
+    camInput.setOrbit(0.26, 0.14, 15.0);
     camInput.setManualCamera({
-      pos: [6.4, ps.y + 4.4, -137.4],
-      look: [26.8, ps.y + 16.4, -182.0],
+      pos: [-3.2, ps.y + 5.8, pz + 13.8],
+      look: [44, 71.5, -182],
     });
 
     const obj = questSys.getActiveObjective(ps.x, ps.z);
